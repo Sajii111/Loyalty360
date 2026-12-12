@@ -1,0 +1,286 @@
+@import "tailwindcss";
+
+/* dark: utilities follow the app theme (data-theme on <html>), not only the system setting */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* ---------- Loyalty360 design tokens ---------- */
+@theme {
+  /* Geist for text and headings, Archivo condensed for the landing page's big lines, Geist Mono for codes.
+     All self-hosted (@fontsource), so nothing loads from Google. */
+  --font-display: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-hero: "Archivo Variable", "Arial Narrow", ui-sans-serif, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+
+  /* Brand colours: the same in light and dark */
+  --color-forest-950: #06231F;   /* sidebar, deepest */
+  --color-forest-900: #0B3B36;   /* brand */
+  --color-forest-700: #13625A;
+  --color-forest-500: #1F8A7E;
+  --color-saffron-500: #F4B23E;  /* points = gold, used ONLY for points */
+  --color-rose: #D6455D;         /* errors */
+  --color-leaf: #23A26D;         /* success */
+  --color-sky: #3577D4;          /* info */
+}
+
+/* Theme-aware tokens: utilities such as bg-surface or text-ink read these variables,
+   so one switch of data-theme on <html> recolours every screen. */
+@theme inline {
+  --color-canvas: var(--c-canvas);         /* page background */
+  --color-surface: var(--c-surface);       /* panels, cards, inputs */
+  --color-raised: var(--c-raised);         /* menus and popovers above surfaces */
+  --color-ink: var(--c-ink);               /* text */
+  --color-slate: var(--c-slate);           /* secondary text */
+  --color-line: var(--c-line);             /* borders */
+  --color-forest-100: var(--c-forest-100);
+  --color-forest-50: var(--c-forest-50);
+  --color-saffron-600: var(--c-gold-ink);  /* points written as text */
+  --color-saffron-100: var(--c-gold-tint);
+  --color-primary: var(--c-primary);       /* primary buttons */
+  --color-primary-hover: var(--c-primary-hover);
+  --color-on-primary: var(--c-on-primary);
+  --color-brand: var(--c-brand);           /* green text and icons */
+  --color-brand-strong: var(--c-brand-strong);
+  --color-scrim: var(--c-scrim);
+  --color-frame: var(--c-frame);           /* the dark frame around the app's page sheet */
+  --color-well: var(--c-well);             /* inset areas on the sheet */
+}
+
+:root {
+  color-scheme: light;
+  --c-canvas: #F3F6F5;
+  --c-surface: #FFFFFF;
+  --c-raised: #FFFFFF;
+  --c-ink: #17211F;
+  --c-slate: #5B6B68;
+  --c-line: #E2E8E6;
+  --c-forest-100: #DDEFEA;
+  --c-forest-50: #EFF7F4;
+  --c-gold-ink: #B5740A;
+  --c-gold-tint: #FDF0D5;
+  --c-primary: #0B3B36;
+  --c-primary-hover: #13625A;
+  --c-on-primary: #FFFFFF;
+  --c-brand: #13625A;
+  --c-brand-strong: #0B3B36;
+  --c-scrim: #06231F;
+  --c-wordmark: #0B3B36;
+  --c-logo-tile: #06231F;
+  --c-logo-mark: #FFFFFF;
+  --c-logo-dot: #F4B23E;
+  --c-chart-line: #13625A;
+  --c-chart-fill: #1F8A7E;
+  --c-shadow: 6 35 31;
+  --c-frame: #06231F;
+  --c-well: #F3F6F5;
+}
+
+/* Dark: deep forest-black surfaces, the same gold and teal accents */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --c-canvas: #050E0C;
+  --c-surface: #0B1815;
+  --c-raised: #10221E;
+  --c-ink: #E7F0ED;
+  --c-slate: #93A7A1;
+  --c-line: #1C302B;
+  --c-forest-100: #14382F;
+  --c-forest-50: #0E2622;
+  --c-gold-ink: #F4B23E;
+  --c-gold-tint: #2A2312;
+  --c-primary: #DDEFEA;
+  --c-primary-hover: #FFFFFF;
+  --c-on-primary: #06231F;
+  --c-brand: #6FCDBB;
+  --c-brand-strong: #A6E4D7;
+  --c-scrim: #000000;
+  --c-wordmark: #E7F0ED;
+  --c-logo-tile: #F4B23E;
+  --c-logo-mark: #06231F;
+  --c-logo-dot: #06231F;
+  --c-chart-line: #4FC1AE;
+  --c-chart-fill: #2BA391;
+  --c-shadow: 0 0 0;
+  --c-frame: #020907;
+  --c-well: #07120F;
+}
+
+html { -webkit-font-smoothing: antialiased; }
+body { @apply bg-canvas text-ink font-sans; }
+h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.025em; }
+/* The landing page's poster lines: Archivo at its narrowest, very heavy, set tight */
+@utility font-hero { font-family: var(--font-hero); font-stretch: 62%; font-weight: 850; letter-spacing: -0.02em; }
+@utility tabular { font-variant-numeric: tabular-nums; }
+
+@layer base {
+  :focus-visible { outline: 2px solid var(--color-forest-500); outline-offset: 2px; border-radius: 6px; }
+  [data-theme='dark'] :focus-visible { outline-color: #4FC1AE; }
+  button, [role='button'], [role='tab'], [role='switch'], summary { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+}
+
+/* Gold points pill */
+.points { @apply inline-flex items-center gap-1 font-semibold text-saffron-600; font-variant-numeric: tabular-nums; }
+
+/* subtle paper grain for the brand panels */
+.grain::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .07; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes shimmer { 100% { transform: translateX(100%); } }
+.skeleton { @apply relative overflow-hidden rounded-md bg-line/70; }
+[data-theme='dark'] .skeleton::after { background: linear-gradient(90deg, transparent, rgba(255,255,255,.06), transparent); }
+.skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent); animation: shimmer 1.4s linear infinite; }
+
+/* Reduced motion: gentler, not none. Looping and moving animations stop; fades and colour changes stay,
+   because they explain what changed. Movement (transform) snaps. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-property: opacity, color, background-color, border-color, outline-color !important; }
+}
+
+/* Coupon: points on the stub, a perforated edge, notched corners (rewards in the dashboard and the portal) */
+.coupon-notch { position: absolute; width: 18px; height: 18px; border-radius: 999px; background: var(--c-canvas); border: 1px solid var(--c-line); }
+
+/* Short codes customers show at the counter */
+.code { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: 0.08em; }
+
+/* Points wallet: a soft gold glow behind the member card on the dark band */
+.wallet-glow { background: radial-gradient(closest-side, rgba(244,178,62,.22), rgba(244,178,62,0) 70%); }
+
+/* Perforated edge between a coupon's stub and its body */
+.perforation { background-image: radial-gradient(circle, var(--c-line) 1.4px, transparent 1.6px); background-size: 2px 10px; background-repeat: repeat-y; }
+
+/* Dialogs (Base UI): enter from slightly below and scale up from 97%; leave a little faster */
+.modal-backdrop { transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+.modal-backdrop[data-starting-style], .modal-backdrop[data-ending-style] { opacity: 0; }
+.modal-popup { transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+.modal-popup[data-starting-style], .modal-popup[data-ending-style] { opacity: 0; transform: translateY(14px) scale(0.97); }
+.modal-popup[data-ending-style] { transition-duration: 170ms; }
+@media (prefers-reduced-motion: reduce) {
+  .modal-popup[data-starting-style], .modal-popup[data-ending-style] { transform: none; }
+}
+
+/* Toasts (Sonner) in the app's colours */
+[data-sonner-toaster] .l360-toast { font-size: 14px; font-weight: 500; box-shadow: 0 12px 32px -12px rgb(var(--c-shadow) / .35); }
+[data-sonner-toaster] .l360-toast[data-type='success'] [data-icon] { color: var(--color-leaf); }
+[data-sonner-toaster] .l360-toast[data-type='error'] [data-icon] { color: var(--color-rose); }
+
+/* ---------- Moving between pages: the new page settles in from slightly below ---------- */
+@keyframes page-enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes page-fade { from { opacity: 0; } }
+.page-enter { animation: page-enter 320ms cubic-bezier(0.23, 1, 0.32, 1) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .page-enter { animation: page-fade 180ms ease-out backwards !important; }
+}
+
+/* ---------- Light and dark: the old look dissolves into the new one (View Transitions) ---------- */
+::view-transition-old(root), ::view-transition-new(root) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* a little blur hides the two looks overlapping half way */
+  ::view-transition-old(root) { animation-name: theme-out; }
+}
+@keyframes theme-out { to { opacity: 0; filter: blur(3px); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 200ms !important; }
+}
+
+/* Rows in open lists and tables: a soft highlight that reaches a little past the text */
+.row-hover { transition: background-color 150ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .row-hover:hover { background-color: var(--c-well); }
+}
+
+/* Menus (Base UI): grow from the button that opened them */
+.menu-popup { transform-origin: var(--transform-origin); transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), opacity 140ms ease-out; }
+.menu-popup[data-starting-style], .menu-popup[data-ending-style] { opacity: 0; transform: scale(0.96); }
+@media (prefers-reduced-motion: reduce) {
+  .menu-popup[data-starting-style], .menu-popup[data-ending-style] { transform: none; }
+}
+
+/* Phone menu: slides in from the left */
+.drawer-panel { transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1); }
+.drawer-backdrop { transition: opacity 200ms ease-out; }
+
+/* The app's frame colour behind the page sheet, also on a phone's overscroll */
+html.framed { background-color: var(--c-frame); }
+
+/* ---------- Liquid glass, in the brand's colours ----------
+   Translucent forest with a blur of what is behind it, a bright rim that catches the light at the top,
+   and a soft highlight that follows the pointer. Used for the side rail, the phone bar and menus. */
+.glass-dark {
+  position: relative;
+  isolation: isolate;
+  background:
+    linear-gradient(165deg, rgb(255 255 255 / .13), rgb(255 255 255 / .035) 38%, rgb(255 255 255 / .02) 70%, rgb(255 255 255 / .07)),
+    rgb(8 44 39 / .7);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  backdrop-filter: blur(22px) saturate(165%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), inset 0 -1px 0 rgb(0 0 0 / .3), 0 24px 60px -24px rgb(0 0 0 / .6);
+}
+[data-theme='dark'] .glass-dark {
+  background:
+    linear-gradient(165deg, rgb(255 255 255 / .11), rgb(255 255 255 / .03) 38%, rgb(255 255 255 / .015) 70%, rgb(255 255 255 / .05)),
+    rgb(12 28 25 / .66);
+}
+.glass-dark::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(150deg, rgb(255 255 255 / .5), rgb(255 255 255 / .08) 26%, rgb(255 255 255 / .03) 62%, rgb(255 255 255 / .24));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.glass-dark::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(200px circle at var(--mx, 30%) var(--my, 0%), rgb(255 255 255 / .11), transparent 70%);
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .glass-dark:hover::before { opacity: 1; }
+}
+/* Light glass for menus on the page sheet */
+.glass-light {
+  background: rgb(255 255 255 / .8);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .9), 0 18px 40px -16px rgb(var(--c-shadow) / .35);
+}
+[data-theme='dark'] .glass-light {
+  background: rgb(22 38 35 / .78);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 18px 40px -16px rgb(0 0 0 / .6);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-dark { background: rgb(8 44 39 / .97); }
+  .glass-light { background: var(--c-raised); }
+}
+
+/* ---------- The side rail ---------- */
+.rail { width: 68px; overflow: hidden; contain: layout paint style; transition: width 320ms cubic-bezier(0.32, 0.72, 0, 1); }
+.rail[data-open] { width: 252px; }
+.rail[data-drawer] { width: 100%; }
+.rail-item { display: flex; align-items: center; gap: 2px; height: 44px; width: 100%; border-radius: 12px; white-space: nowrap; text-align: left; transition: background-color 150ms ease, color 150ms ease; }
+.rail-item:focus-visible { outline: 2px solid #F4B23E; outline-offset: -2px; }
+.rail-icon { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; }
+.rail-label { opacity: 0; transform: translateX(-6px); transition: opacity 120ms ease, transform 220ms cubic-bezier(0.23, 1, 0.32, 1); }
+.rail[data-open] .rail-label { opacity: 1; transform: none; transition-delay: 60ms; }
+.rail-divider { transition: opacity 140ms ease; }
+.rail[data-open] .rail-divider { opacity: 0; }
+.rail-item-active { background: rgb(255 255 255 / .94); color: #06231F; box-shadow: 0 1px 2px rgb(0 0 0 / .25), inset 0 1px 0 #fff; }
+[data-theme='dark'] .rail-item-active { background: rgb(255 255 255 / .14); color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / .16); }
+@media (prefers-reduced-motion: reduce) {
+  .rail, .rail-label { transition-duration: 1ms; }
+}

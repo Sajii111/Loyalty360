@@ -1,0 +1,200 @@
+{
+  "_note": "Synthetic classroom data in MongoDB Extended JSON. Load real seed data with: cd backend && npm run seed",
+  "businesses": [
+    {
+      "_id": {
+        "$oid": "665f1c2b9a1e4b0011110001"
+      },
+      "name": "ABC Supermarket",
+      "category": "Supermarket",
+      "status": "active",
+      "loyaltyRules": {
+        "purchaseAmount": 100,
+        "points": 1
+      }
+    },
+    {
+      "_id": {
+        "$oid": "665f1c2b9a1e4b0011110002"
+      },
+      "name": "Royal Restaurant",
+      "category": "Restaurant",
+      "status": "active",
+      "loyaltyRules": {
+        "purchaseAmount": 100,
+        "points": 2
+      }
+    }
+  ],
+  "users": [
+    {
+      "name": "ABC Supermarket Owner",
+      "email": "owner@abc.lk",
+      "passwordHash": "<bcrypt hash>",
+      "role": "owner",
+      "businessId": {
+        "$oid": "665f1c2b9a1e4b0011110001"
+      },
+      "customerId": null
+    }
+  ],
+  "customers": [
+    {
+      "_id": {
+        "$oid": "665f1c2b9a1e4b0022220001"
+      },
+      "name": "Nimali Perera",
+      "phone": "+94770000001",
+      "email": "nimali@example.com"
+    }
+  ],
+  "loyalty_accounts": [
+    {
+      "businessId": {
+        "$oid": "665f1c2b9a1e4b0011110001"
+      },
+      "customerId": {
+        "$oid": "665f1c2b9a1e4b0022220001"
+      },
+      "availablePoints": 50,
+      "totalEarned": 150,
+      "totalRedeemed": 100,
+      "consent": {
+        "whatsapp": true,
+        "sms": false,
+        "optedOutAt": null
+      }
+    },
+    {
+      "businessId": {
+        "$oid": "665f1c2b9a1e4b0011110002"
+      },
+      "customerId": {
+        "$oid": "665f1c2b9a1e4b0022220001"
+      },
+      "availablePoints": 300,
+      "totalEarned": 300,
+      "totalRedeemed": 0,
+      "consent": {
+        "whatsapp": false,
+        "sms": false,
+        "optedOutAt": {
+          "$date": "2026-12-01T10:00:00Z"
+        }
+      }
+    }
+  ],
+  "transactions": [
+    {
+      "_id": {
+        "$oid": "665f1c2b9a1e4b0044440001"
+      },
+      "businessId": {
+        "$oid": "665f1c2b9a1e4b0011110001"
+      },
+      "customerId": {
+        "$oid": "665f1c2b9a1e4b0022220001"
+      },
+      "purchaseAmountCents": 500000,
+      "pointsEarned": 50,
+      "requestId": "2b1c6f7e-6c1a-4f0e-9d8b-3a7d2e1f0c9b",
+      "status": "Completed",
+      "createdAt": {
+        "$date": "2026-12-10T09:15:00Z"
+      }
+    }
+  ],
+  "rewards": [
+    {
+      "_id": {
+        "$oid": "665f1c2b9a1e4b0033330001"
+      },
+      "businessId": {
+        "$oid": "665f1c2b9a1e4b0011110001"
+      },
+      "name": "Free coffee",
+      "description": "Any regular hot coffee",
+      "requiredPoints": 100,
+      "status": "active"
+    }
+  ],
+  "redemptions": [
+    {
+      "businessId": {
+        "$oid": "665f1c2b9a1e4b0011110001"
+      },
+      "customerId": {
+        "$oid": "665f1c2b9a1e4b0022220001"
+      },
+      "rewardId": {
+        "$oid": "665f1c2b9a1e4b0033330001"
+      },
+      "rewardName": "Free coffee",
+      "pointsUsed": 100,
+      "requestId": "9f8e7d6c-5b4a-4321-8765-0fedcba98765",
+      "createdAt": {
+        "$date": "2026-12-10T11:00:00Z"
+      }
+    }
+  ],
+  "subscriptions": [
+    {
+      "businessId": {
+        "$oid": "665f1c2b9a1e4b0011110001"
+      },
+      "plan": "premium",
+      "status": "active",
+      "polarSubscriptionId": "<polar subscription id>",
+      "polarCustomerId": "<polar customer id>",
+      "periodEnd": {
+        "$date": "2027-01-10T00:00:00Z"
+      },
+      "cancelAtPeriodEnd": false
+    }
+  ],
+  "payments": [
+    {
+      "businessId": {
+        "$oid": "665f1c2b9a1e4b0011110001"
+      },
+      "polarOrderId": "<polar order id>",
+      "polarSubscriptionId": "<polar subscription id>",
+      "amount": 999,
+      "currency": "usd",
+      "status": "paid"
+    }
+  ],
+  "notifications": [
+    {
+      "businessId": {
+        "$oid": "665f1c2b9a1e4b0011110001"
+      },
+      "customerId": {
+        "$oid": "665f1c2b9a1e4b0022220001"
+      },
+      "eventType": "purchase",
+      "relatedId": "665f1c2b9a1e4b0044440001",
+      "channel": "whatsapp",
+      "to": "+94770000001",
+      "body": "Thank you! You earned 50 points. Your balance is 150.",
+      "provider": "twilio",
+      "providerMessageId": "SMxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "status": "delivered",
+      "error": null,
+      "attempts": 1
+    }
+  ],
+  "webhook_events": [
+    {
+      "provider": "polar",
+      "providerEventId": "msg_2abc...",
+      "eventType": "subscription.active",
+      "businessId": {
+        "$oid": "665f1c2b9a1e4b0011110001"
+      },
+      "processedAt": {
+        "$date": "2026-12-10T12:00:05Z"
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="description" content="Loyalty360 replaces paper stamp cards with points customers keep on their phone. Free for your first 50 customers." />
+    <meta property="og:title" content="Loyalty360 · Points and rewards for Sri Lankan shops" />
+    <meta property="og:description" content="Customers earn at your counter, redeem rewards on their phone and get a WhatsApp after every visit." />
+    <meta name="theme-color" content="#F3F6F5" />
+    <script>
+      // Apply the saved (or system) theme before the first paint, so there is no flash of the wrong colours
+      (function () {
+        try {
+          var saved = localStorage.getItem('l360_theme');
+          var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+          document.querySelector('meta[name="theme-color"]').content = dark ? '#050E0C' : '#F3F6F5';
+        } catch (e) {}
+      })();
+    </script>
+    <title>Loyalty360 · Rewards for local businesses</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
