@@ -16,11 +16,16 @@ const config = {
   },
 
   messaging: {
-    // 'twilio' = real WhatsApp messages. 'log' = local development only (prints to console)
+    // 'twilio'   = real WhatsApp messages through the Twilio sandbox
+    // 'notifylk' = real SMS through Notify.lk (Twilio trials are not available in Sri Lanka)
+    // 'log'      = local development only (prints to the console, nothing is sent)
     provider: process.env.MESSAGING_PROVIDER || 'twilio',
     twilioAccountSid: process.env.TWILIO_ACCOUNT_SID,
     twilioAuthToken: process.env.TWILIO_AUTH_TOKEN,
     twilioWhatsappFrom: process.env.TWILIO_WHATSAPP_FROM, // e.g. whatsapp:+14155238886
+    notifyUserId: process.env.NOTIFY_USER_ID,
+    notifyApiKey: process.env.NOTIFY_API_KEY,
+    notifySenderId: process.env.NOTIFY_SENDER_ID || 'NotifyDEMO', // NotifyDEMO = Notify.lk test sender
   },
 
   plans: {
@@ -28,6 +33,10 @@ const config = {
     premium: { customerLimit: 1000, messaging: true, advancedAnalytics: true },
   },
 };
+
+if (!['twilio', 'notifylk', 'log'].includes(config.messaging.provider)) {
+  throw new Error('MESSAGING_PROVIDER must be "twilio", "notifylk" or "log".');
+}
 
 if (config.polar.environment !== 'sandbox') {
   throw new Error('POLAR_ENVIRONMENT must be "sandbox". Real payments are not permitted.');
