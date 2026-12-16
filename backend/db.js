@@ -3,6 +3,8 @@ const { backfillCardCodes } = require('./services/cards');
 const { migrateToBranches } = require('./services/branches');
 const { backfillReferralCodes } = require('./services/referrals');
 
+// Full setup, used when the API runs on your own PC (and by scripts that call it):
+// connect, build indexes, run the one-time data backfills.
 async function connectDB(uri) {
   if (!uri) throw new Error('MONGODB_URI is missing. Copy .env.example to .env and fill it in.');
   await mongoose.connect(uri);
@@ -24,4 +26,23 @@ async function connectDB(uri) {
   console.log('MongoDB connected:', mongoose.connection.name);
 }
 
-module.exports = { connectDB };
+// Light connection for Vercel: connect only, once per instance, and reuse it on later
+// requests. No index building or backfills on every cold start (run the API on your PC
+// against the same Atlas database once after pulling changes that add indexes or data).
+let connecting = null;
+function connectOnce(uri) {
+  if (!uri) return Promise.reject(new Error('MONGODB_URI is missing.'));
+  if (mongoose.connection.readyState === 1) return Promise.resolve();
+  if (!connecting) {
+    connecting = mongoose
+      .connect(uri, { serverSelectionTimeoutMS: 10000 })
+      .then(() => console.log('MongoDB connected:', mongoose.connection.name))
+      .catch((err) => {
+        connecting = null; // let the next request try again
+        throw err;
+      });
+  }
+  return connecting;
+}
+
+module.exports = { connectDB, connectOnce };
