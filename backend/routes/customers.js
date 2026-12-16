@@ -7,6 +7,7 @@ const { thresholdsOf, tierFor } = require('../services/tiers');
 const { getEntitlement } = require('../services/entitlement');
 const { requireObjectId } = require('../services/loyalty');
 const { notify } = require('../services/messaging');
+const { normaliseCardCode } = require('../services/cards');
 
 const router = express.Router();
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -43,6 +44,32 @@ router.get('/', async (req, res) => {
   const thresholds = thresholdsOf(req.business);
   const customers = (await LoyaltyAccount.aggregate(pipeline)).map((c) => ({ ...c, tier: tierFor(c.totalEarned, thresholds) }));
   res.json({ customers, tiers: thresholds });
+});
+
+// Find a member by the QR code on their wallet card (camera scan, USB scanner or typed).
+// Tenant-scoped: only THIS shop's memberships are searched, so another shop's card is simply "not found".
+router.get('/card/:code', async (req, res) => {
+  const cardCode = normaliseCardCode(req.params.code);
+  if (!cardCode) throw new AppError(400, 'That is not a Loyalty360 card code. A card code looks like K7QM-2XRP.', 'BAD_CARD_CODE');
+  const account = await LoyaltyAccount.findOne({ businessId: req.businessId, cardCode });
+  if (!account) throw new AppError(404, 'No member of this shop has that card. Ask for their phone number instead.', 'CARD_NOT_FOUND');
+  const customer = await Customer.findById(account.customerId);
+  if (!customer || customer.deletedAt) throw new AppError(404, 'No member of this shop has that card.', 'CARD_NOT_FOUND');
+  const thresholds = thresholdsOf(req.business);
+  res.json({
+    customer: {
+      _id: customer._id,
+      name: customer.name,
+      phone: customer.phone,
+      email: customer.email,
+      availablePoints: account.availablePoints,
+      totalEarned: account.totalEarned,
+      totalRedeemed: account.totalRedeemed,
+      consent: account.consent,
+      joinedAt: account.createdAt,
+      tier: tierFor(account.totalEarned, thresholds),
+    },
+  });
 });
 
 // Register a customer to this business (re-uses the profile if the phone already exists)

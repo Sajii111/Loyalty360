@@ -109,4 +109,25 @@ maybe('Loyalty360 API (integration)', () => {
     const res = await request(app).get('/api/notifications').set('Authorization', a.token);
     expect(res.body.notifications.every((n) => n.status === 'skipped')).toBe(true);
   });
+
+  test('QR card: the shop finds its own member by card code', async () => {
+    const detail = await request(app).get(`/api/customers/${a.customerId}`).set('Authorization', a.token);
+    const code = detail.body.account.cardCode;
+    expect(code).toMatch(/^[A-Z2-9]{8}$/);
+    const res = await request(app).get(`/api/customers/card/L360:${code}`).set('Authorization', a.token);
+    expect(res.status).toBe(200);
+    expect(res.body.customer._id).toBe(a.customerId);
+  });
+
+  test('QR card: another shop cannot use the card (tenant isolation)', async () => {
+    const detail = await request(app).get(`/api/customers/${a.customerId}`).set('Authorization', a.token);
+    const res = await request(app).get(`/api/customers/card/${detail.body.account.cardCode}`).set('Authorization', b.token);
+    expect(res.status).toBe(404);
+  });
+
+  test('QR card: malformed codes are rejected before searching', async () => {
+    const res = await request(app).get('/api/customers/card/not-a-code').set('Authorization', a.token);
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('BAD_CARD_CODE');
+  });
 });

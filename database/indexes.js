@@ -5,6 +5,11 @@
 db.loyalty_accounts.createIndex({ businessId: 1, customerId: 1 }, { unique: true });
 // Fast "customers of this business, highest points first"
 db.loyalty_accounts.createIndex({ businessId: 1, availablePoints: -1 });
+// QR member cards: "which of MY shop's members has this card code?" (unique per shop)
+db.loyalty_accounts.createIndex(
+  { businessId: 1, cardCode: 1 },
+  { unique: true, partialFilterExpression: { cardCode: { $type: "string" } } }
+);
 
 // 2. Transaction lookup index: newest purchases of a business (REQUIRED)
 db.transactions.createIndex({ businessId: 1, createdAt: -1 });
