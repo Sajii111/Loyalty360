@@ -2,12 +2,13 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const { rateLimit } = require('express-rate-limit');
-const { User, Business, Customer, Subscription } = require('../models');
+const { User, Business, Branch, Customer, Subscription } = require('../models');
 const { authenticate, requireRole, tenantScope, signToken } = require('../middleware/auth');
 const { AppError } = require('../middleware/errors');
 const { validateRules } = require('../services/points');
 const { getEntitlement } = require('../services/entitlement');
 const { checkBusinessName, checkCategory } = require('../services/accounts');
+const { MAIN_BRANCH, nameKey, branchObjectId, defaultBranch } = require('../services/branches');
 
 const router = express.Router();
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 50 });
@@ -18,7 +19,7 @@ function checkCredentials(email, password) {
   if (!password || password.length < 8) throw new AppError(400, 'Password must be at least 8 characters');
 }
 
-// Business owner sign-up: creates business + owner + free subscription together
+// Business owner sign-up: creates business + its first branch + owner + free subscription together
 router.post('/register-business', async (req, res) => {
   const { name, email, password, purchaseAmount = 100, points = 1 } = req.body;
   checkCredentials(email, password);
@@ -33,6 +34,7 @@ router.post('/register-business', async (req, res) => {
   let user;
   await mongoose.connection.transaction(async (session) => {
     const [business] = await Business.create([{ name: businessName, category, loyaltyRules }], { session });
+    await Branch.create([{ businessId: business._id, name: MAIN_BRANCH, nameKey: nameKey(MAIN_BRANCH) }], { session });
     [user] = await User.create([{ name, email, passwordHash, role: 'owner', businessId: business._id }], { session });
     await Subscription.create([{ businessId: business._id, plan: 'free', status: 'none' }], { session });
   });
@@ -75,6 +77,10 @@ router.get('/me', authenticate, async (req, res) => {
     out.business = await Business.findById(req.user.businessId);
     const ent = await getEntitlement(req.user.businessId);
     out.entitlement = { plan: ent.plan, premium: ent.premium, limits: ent.limits };
+    // A cashier works at one branch: the app shows it and records every sale there
+    if (req.user.role === 'cashier' && req.user.branchId) {
+      out.branch = await Branch.findOne({ _id: req.user.branchId, businessId: req.user.businessId }).select('name address status');
+    }
   }
   res.json(out);
 });
@@ -107,17 +113,28 @@ router.patch('/password', authenticate, async (req, res) => {
   res.json({ changed: true });
 });
 
-// Owner adds a cashier to their own business
+// Owner adds a cashier to their own business, at one of its branches.
+// Body: { name, email, password, branchId? } - without branchId the first open branch is used.
 router.post('/staff', authenticate, requireRole('owner'), tenantScope, async (req, res) => {
   const { name, email, password } = req.body;
   checkCredentials(email, password);
   if (!name) throw new AppError(400, 'Name is required');
+  let branch;
+  if (req.body.branchId) {
+    branch = await Branch.findOne({ _id: branchObjectId(req.body.branchId), businessId: req.businessId, status: 'active' });
+    if (!branch) throw new AppError(404, 'Pick one of your open branches.');
+  } else {
+    branch = await defaultBranch(req.businessId);
+    if (!branch) throw new AppError(409, 'Switch a branch on first, then add the cashier to it.', 'NO_BRANCH');
+  }
+  if (await User.exists({ email: String(email).toLowerCase() })) throw new AppError(409, 'This email already belongs to another account.');
   const user = await User.create({
     name,
     email,
     passwordHash: await bcrypt.hash(password, 10),
     role: 'cashier',
     businessId: req.businessId,
+    branchId: branch._id,
   });
   res.status(201).json({ user: user.toSafeJSON() });
 });

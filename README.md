@@ -47,17 +47,41 @@ A customer can belong to many businesses; each membership is its own `loyalty_ac
 | `payments` | Polar orders | `polarOrderId` unique |
 | `notifications` | WhatsApp messages + provider status | `{eventType, relatedId, channel}` unique |
 | `webhook_events` | Processed webhook ids | `{provider, providerEventId}` unique |
+| `branches` | Outlets of a business (business → branch) | `{businessId, nameKey}` unique |
+| `point_bonuses` | Points given without a sale (birthday, referral, referral welcome) | `{businessId, customerId, kind, key}` **unique** (the one-time key: a birthday once a year, a referral once per friend) |
 
 **Consistency**
 - Purchase: insert transaction + `$inc` balance in one MongoDB transaction.
 - Redemption: `updateOne({ availablePoints: { $gte: cost } }, { $inc: -cost })` + insert redemption in one transaction, so the balance can never go negative.
 - Every purchase/redemption carries a `requestId` (UUID from the browser). A unique index stops double counting.
+- Birthday bonus: insert `point_bonuses` record + `$inc` balance in one MongoDB transaction. The unique key (member + year) means the daily job can run twice, or restart after a crash, and nobody is paid twice.
+
+**Multi-branch**
+- business → branch. Every purchase and redemption stores `branchId`; every cashier has one `branchId`.
+- The branch is taken from the cashier's login, never from the request. An owner may pick a branch, and the server checks it belongs to their business.
+- Points stay one balance per member per business: earn in one branch, redeem in another.
+- Plan limit: Free 1 open branch, Premium 3. A branch with history can be switched off, not deleted.
+- Data from before branches existed is moved to a "Main branch" once, at start-up (`migrateToBranches`).
+
+**Referral programme (Premium)**
+- Each membership has its own 6-character referral code, valid only at that shop (`{businessId, referralCode}` unique).
+- The cashier types the code when signing up a brand-new member. The friend gets welcome points at once (new membership + `referral_welcome` bonus in one transaction).
+- The member who invited them is paid on the friend's **first purchase**, inside that purchase's transaction. `referralPaidAt` is checked and set in the same update, and the bonus key is the friend's membership, so it is paid once.
+- No referring yourself; a limit on friends per member; amounts are fixed when the friend joins.
+
+**Birthday campaign (Premium)**
+- Customers store a birthday as day + month only. Shops switch the campaign on and choose the bonus.
+- Every morning at 8 (Sri Lanka time) the server checks whose birthday it is today, gives the bonus and sends a greeting after saving (consent rules apply). 29 February birthdays are celebrated on 28 February in other years.
+- On Vercel, a cron job calls `GET /api/cron/birthdays` with `Authorization: Bearer <CRON_SECRET>`. Owners also have "Run birthday check now" in Settings.
 
 **Aggregation pipelines** (`backend/services/analytics.js`, runnable copy in `database/aggregations.js`)
 1. Sales totals: `$match → $group → $project`
 2. Points issued vs redeemed: `$unionWith` transactions + redemptions
 3. Top customers: `$group → $sort → $limit → $lookup customers`
 Premium adds daily sales (`$dateToString`) and most redeemed rewards.
+4. Branch comparison: `$group` by `branchId` → `$lookup branches` (owner Overview, `GET /api/analytics/branches`)
+5. Points issued by kind: `$unionWith point_bonuses`, so birthday and referral points count as points but never as sales
+6. Top referrers: `$group` friends by `referredBy` → `$lookup loyalty_accounts` → `$lookup customers`
 
 ## Run it locally
 
@@ -106,6 +130,8 @@ cd backend
 npm test                                     # unit + webhook signature tests
 MONGODB_URI_TEST="<atlas uri>/loyalty360_test" npm test   # + full integration flow
 ```
+`MONGODB_URI_TEST` can also go in `backend/.env`. The integration tests delete that database first, so it must be a
+separate database whose name contains `test` (anything else is ignored).
 Manual checklist with expected results: [docs/test-cases.md](docs/test-cases.md).
 
 ## Project structure
@@ -131,7 +157,8 @@ loyalty360/
 - `.env` is git-ignored. Never commit tokens, passwords or real phone numbers.
 
 ## Known limitations
-- SMS provider not implemented (WhatsApp only, which the brief allows).
+- SMS goes through Notify.lk (Twilio trials are not available in Sri Lanka); WhatsApp through the Twilio sandbox.
 - Twilio sandbox only delivers to numbers that joined the sandbox and may restrict free-form messages outside the 24-hour window.
-- Enterprise plan and multiple branches are not implemented (optional in the brief).
+- Enterprise plan is not implemented (optional in the brief). Multiple branches are: Premium allows 3.
+- Rewards are the same at every branch (no per-branch rewards).
 - Customer portal accounts are created only for emails a business has already registered.

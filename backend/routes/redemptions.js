@@ -4,6 +4,7 @@ const { AppError } = require('../middleware/errors');
 const { redeemReward, requireObjectId } = require('../services/loyalty');
 const { notify } = require('../services/messaging');
 const { formatCode, normaliseCode } = require('../services/codes');
+const { workingBranch, reportBranch } = require('../services/branches');
 
 const router = express.Router();
 
@@ -13,9 +14,11 @@ const present = (r) => {
 };
 
 // Staff redeem at the counter: the reward is handed over at once (collected)
+// Body: { customerId, rewardId, requestId, branchId? } - branchId only counts for owners (see workingBranch)
 router.post('/', async (req, res) => {
   const { customerId, rewardId, requestId } = req.body;
-  const result = await redeemReward({ businessId: req.businessId, customerId, rewardId, requestId, source: 'counter', userId: req.user._id });
+  const branch = await workingBranch(req, req.body.branchId);
+  const result = await redeemReward({ businessId: req.businessId, customerId, rewardId, requestId, source: 'counter', userId: req.user._id, branchId: branch._id });
 
   if (result.duplicate) {
     return res.status(200).json({ duplicate: true, redemption: present(result.redemption), message: 'Duplicate request ignored' });
@@ -38,11 +41,16 @@ router.get('/', async (req, res) => {
   const filter = { businessId: req.businessId };
   if (req.query.customerId) filter.customerId = requireObjectId(String(req.query.customerId), 'customerId');
   if (req.query.waiting === '1') Object.assign(filter, { source: 'portal', collectedAt: null });
+  else {
+    const branchId = await reportBranch(req, req.query.branch);
+    if (branchId) filter.branchId = branchId;
+  }
   const redemptions = await Redemption.find(filter)
     .sort({ createdAt: -1 })
     .limit(100)
     .populate('customerId', 'name phone')
-    .populate('collectedBy', 'name');
+    .populate('collectedBy', 'name')
+    .populate('branchId', 'name');
   res.json({ redemptions: redemptions.map(present) });
 });
 
@@ -58,11 +66,13 @@ router.get('/code/:code', async (req, res) => {
 });
 
 // Hand over a reward redeemed on the phone. Works once: a second scan says when it was collected.
+// The branch that hands it over is recorded (the cashier's own; an owner may pick one with { branchId }).
 router.post('/:id/collect', async (req, res) => {
   const id = requireObjectId(req.params.id, 'redemption id');
+  const branch = await workingBranch(req, req.body?.branchId);
   const redemption = await Redemption.findOneAndUpdate(
     { _id: id, businessId: req.businessId, collectedAt: null },
-    { $set: { collectedAt: new Date(), collectedBy: req.user._id } },
+    { $set: { collectedAt: new Date(), collectedBy: req.user._id, branchId: branch._id } },
     { returnDocument: 'after' }
   )
     .populate('customerId', 'name phone')

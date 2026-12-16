@@ -30,6 +30,10 @@ app.use('/api/redemptions', staff, require('./routes/redemptions'));
 app.use('/api/analytics', staff, require('./routes/analytics'));
 app.use('/api/billing', staff, require('./routes/billing'));
 app.use('/api/notifications', staff, require('./routes/notifications'));
+app.use('/api/branches', staff, require('./routes/branches'));
+
+// Scheduled jobs (birthday check). Protected by CRON_SECRET, not by a user login.
+app.use('/api/cron', require('./routes/cron'));
 
 app.use('/api/admin', authenticate, requireRole('admin'), require('./routes/admin'));
 app.use('/api/portal', authenticate, requireRole('customer'), require('./routes/portal'));

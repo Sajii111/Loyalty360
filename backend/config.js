@@ -29,8 +29,17 @@ const config = {
   },
 
   plans: {
-    free: { customerLimit: 50, messaging: false, advancedAnalytics: false },
-    premium: { customerLimit: 1000, messaging: true, advancedAnalytics: true },
+    free: { customerLimit: 50, messaging: false, advancedAnalytics: false, branches: 1, birthdayCampaign: false, referrals: false },
+    premium: { customerLimit: 1000, messaging: true, advancedAnalytics: true, branches: 3, birthdayCampaign: true, referrals: true },
+  },
+
+  birthdays: {
+    // The daily birthday check. On a normal server it runs every morning at this hour (Sri Lanka time).
+    // On Vercel there is no always-on server: a Vercel cron job calls GET /api/cron/birthdays instead.
+    schedule: (process.env.BIRTHDAY_SCHEDULE || 'on') !== 'off',
+    hour: Number(process.env.BIRTHDAY_HOUR || 8),
+    // Secret the scheduler sends as "Authorization: Bearer <CRON_SECRET>" (Vercel does this for you)
+    cronSecret: process.env.CRON_SECRET || '',
   },
 };
 

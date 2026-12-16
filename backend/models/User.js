@@ -11,6 +11,8 @@ const userSchema = new Schema(
     role: { type: String, enum: ['admin', 'owner', 'cashier', 'customer'], required: true },
     businessId: { type: Schema.Types.ObjectId, ref: 'Business', default: null },
     customerId: { type: Schema.Types.ObjectId, ref: 'Customer', default: null },
+    // Cashiers work at ONE branch of their business. Owners belong to the whole business (null).
+    branchId: { type: Schema.Types.ObjectId, ref: 'Branch', default: null },
     lastLoginAt: { type: Date, default: null },
   },
   { timestamps: true, collection: 'users' }

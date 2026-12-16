@@ -173,3 +173,93 @@ Memberships created before this feature are given a code once, when the server s
 At the counter: **Scan card** opens the camera (works on `localhost` and `https`), and the search box also accepts a code
 typed or "typed" by a USB scanner (`L360:` prefix, or the code followed by Enter).
 
+## Multi-branch (added 16 December 2026)
+
+A business has one or more branches (business → branch). Every purchase and redemption stores the `branchId` where it
+happened, every cashier works at one branch, and members' points stay ONE balance per business, shared by every branch.
+
+**Branch rule.** A cashier's branch always comes from their user record: a `branchId` they send is ignored.
+An owner belongs to the whole business and may send `branchId`; the server checks it is one of *their* open branches
+(another business's branch is 404). Without one, the first open branch is used.
+
+Plan limit: Free 1 open branch, Premium 3 (`403 PLAN_LIMIT`). A shop that drops to Free keeps its branches but cannot open more.
+
+| Method | Path | Role | Body / query | Notes |
+|---|---|---|---|---|
+| GET | `/api/branches` | owner, cashier | – | Cashier: open branches. Owner: all, with cashiers, purchase count, `hasHistory`, `limit`, `open` |
+| POST | `/api/branches` | owner | `{ name, address? }` | 201. 409 `BRANCH_EXISTS` for a name already used |
+| PATCH | `/api/branches/:id` | owner | `{ name?, address?, status? }` | `status: "inactive"` switches it off: refused for the last open branch (`LAST_BRANCH`) or while cashiers work there (`BRANCH_HAS_CASHIERS`) |
+| DELETE | `/api/branches/:id` | owner | – | Only a branch with no sales, redemptions or cashiers. Otherwise 409 `BRANCH_HAS_HISTORY` (switch it off instead) |
+| POST | `/api/auth/staff` | owner | `{ name, email, password, branchId? }` | The cashier works at `branchId` (one of the owner's open branches) |
+| PATCH | `/api/business/staff/:id/branch` | owner | `{ branchId }` | Moves a cashier. Past sales stay where they happened |
+| POST | `/api/purchases` | owner, cashier | `{ customerId, amount, requestId, branchId? }` | Response includes `branch: { _id, name }` |
+| POST | `/api/redemptions` | owner, cashier | `{ customerId, rewardId, requestId, branchId? }` | Counter redemption, recorded at the branch |
+| POST | `/api/redemptions/:id/collect` | owner, cashier | `{ branchId? }` | A reward redeemed on a phone gets its branch when it is handed over |
+| POST | `/api/customers` | owner, cashier | `+ branchId?, birthday?` | The member's `joinedBranchId` (for "new members" per branch) |
+| GET | `/api/analytics/overview` | owner, cashier | `?period=30d&branch=<id>` | Owner: one branch or all. Cashier: always their own branch |
+| GET | `/api/analytics/branches` | owner | `?period=30d` | Every branch side by side: sales, previous-period sales, purchases, average bill, points given and redeemed, new members, cashiers, share of sales |
+| GET | `/api/analytics/counter` | owner, cashier | – | Cashier: their branch's figures and activity |
+| GET | `/api/auth/me` | cashier | – | Adds `branch: { name, address, status }` |
+
+Existing data: on start-up `migrateToBranches()` gives every business without a branch a "Main branch" and moves cashiers,
+purchases, handed-over redemptions and members with no branch into it. It does nothing once that is done.
+
+## Birthday campaign (added 16 December 2026, Premium)
+
+On a member's birthday (the date in Sri Lanka), every shop they belong to that switched the campaign on gives them bonus
+points once a year and sends a greeting through the normal messaging path (after saving; consent and plan rules apply;
+a failed message never takes the points back).
+
+- **Stored:** `customers.birthday = { day, month }` (no year); `businesses.birthdayCampaign = { enabled, bonusPoints, lastRun }`;
+  one `point_bonuses` document per bonus `{ businessId, customerId, kind: "birthday", key: "<year>", points }`.
+- **One-time key:** unique index `{ businessId, customerId, kind, key }`. Running the check twice, or again after a crash,
+  pays nobody twice.
+- **Points, not sales:** bonus points count in "points issued" (and towards tiers), never in sales totals.
+- **29 February** birthdays are celebrated on 28 February in years without a 29th.
+
+| Method | Path | Role | Body | Notes |
+|---|---|---|---|---|
+| PATCH | `/api/portal/birthday` | customer | `{ day, month }` or `{ day: null, month: null }` | 400 `BAD_BIRTHDAY` for a date that does not exist (30 Feb, 31 Apr) |
+| PATCH | `/api/customers/:id` | owner, cashier | `+ birthday` | Same rules as the other details; a shared profile can only get a missing birthday |
+| GET | `/api/business/birthday-campaign` | owner | – | `{ campaign, premium, upcoming }` (members with a birthday in the next 30 days) |
+| PUT | `/api/business/birthday-campaign` | owner | `{ enabled?, bonusPoints? }` | Switching on needs Premium (`403 PREMIUM_REQUIRED`). Bonus 1–10,000 |
+| POST | `/api/business/birthday-campaign/run` | owner | – | "Run birthday check now" for this shop. Returns `{ report: { date, checked, rewarded, skipped, messages, members } }` |
+| GET / POST | `/api/cron/birthdays` | scheduler | header `Authorization: Bearer <CRON_SECRET>` | The daily check for every shop. 401 without the secret. A Vercel cron job sends the header itself |
+
+Schedule: an always-on server (`npm run dev`, `npm start`) runs the check every day at `BIRTHDAY_HOUR` (default 8),
+and once at start-up if that hour has passed (safe: one-time keys). `BIRTHDAY_SCHEDULE=off` stops it.
+
+## Referral programme (added 16 December 2026, Premium)
+
+Members bring friends. Each membership has its own 6-character code (like `K7Q-2MX`), valid only at the shop that issued
+it. A friend who joins with the code gets welcome points straight away; the member who invited them gets points when the
+friend makes their **first purchase**. Cashier only: customers cannot join with a code by themselves online.
+
+- **Stored on each membership (`loyalty_accounts`):** `referralCode`; `referredBy` (the inviting membership);
+  `referralReward` (points promised, fixed when the friend joins); `referralPaidAt`.
+- **Stored on each business:** `referralProgramme = { enabled, referrerPoints, friendPoints, maxPerMember }` (defaults 50, 25, 10).
+- **Points records (`point_bonuses`):** `referral_welcome` for the friend (key `"joined"`), `referral` for the member who
+  invited them (key = the friend's membership id).
+
+**Rules that keep it safe**
+- Paid on the first purchase, not on sign-up, so invented members earn the inviter nothing.
+- Paid once: inside the purchase transaction, `findOneAndUpdate({ _id, referralPaidAt: null }, { $set: { referralPaidAt } })`
+  marks the link paid only if it is still unpaid, and the bonus key is unique.
+- A code is searched only in the cashier's own shop (`{ businessId, referralCode }`); another shop's code is 404.
+- No referring yourself (`SELF_REFERRAL`); only a new member of this shop can join with a code (an existing member is 409);
+  at most `maxPerMember` friends per member (`REFERRAL_LIMIT`).
+- The code is checked for shape before any search (`BAD_REFERRAL_CODE`), so an operator object never reaches MongoDB.
+- Switching the programme off stops new codes being accepted. Friends who already joined still pay their inviter on their first purchase.
+
+| Method | Path | Role | Body / query | Notes |
+|---|---|---|---|---|
+| GET | `/api/customers/referral/:code` | owner, cashier | – | "Whose code is this?" `{ referrer: { firstName }, friendPoints, referrerPoints }`. 404 `REFERRAL_NOT_FOUND`, 409 `REFERRALS_OFF` / `REFERRAL_LIMIT` |
+| POST | `/api/customers` | owner, cashier | `+ referralCode?` | New membership + welcome points in one transaction. Response `referral: { referrerName, welcomePoints, referrerPoints }` |
+| POST | `/api/purchases` | owner, cashier | – | On a referred member's first purchase the response has `referral: { referrerName, points }` and the inviter gets a message |
+| GET | `/api/customers/:id` | owner, cashier | – | `referral: { code, invitedBy: { name, paidAt, reward }, friends: { joined, paid, waiting, earned } }` |
+| GET | `/api/business/referral-programme` | owner | – | `{ programme, premium, stats: { joined, paid, waiting, pointsGiven, top } }` |
+| PUT | `/api/business/referral-programme` | owner | `{ enabled?, referrerPoints?, friendPoints?, maxPerMember? }` | Switching on needs Premium (`403 PREMIUM_REQUIRED`). Points 1–10,000 (friend 0–10,000), friends 1–100 |
+| GET | `/api/portal/me` | customer | – | Each membership has `referral: { code, live, friendPoints, referrerPoints, maxPerMember, invitedBy, friends }` (other members by first name only) |
+
+Memberships created before the programme get a code once, on start-up (`backfillReferralCodes`).
+

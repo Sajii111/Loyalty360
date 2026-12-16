@@ -1,26 +1,43 @@
-const { Business, Customer, LoyaltyAccount, Redemption, Subscription, Transaction, User } = require('../models');
+const { Branch, Business, Customer, LoyaltyAccount, PointBonus, Redemption, Subscription, Transaction, User } = require('../models');
 const { isPremium } = require('./entitlement');
 const { bucketKey, bucketStarts, createdIn, periodRange } = require('./periods');
 const { formatCode } = require('./codes');
 
-// Totals for one period. `scope` narrows to one business ({ businessId }) or is {} for the whole platform.
+// A report scope: {} (whole platform), { businessId } (one shop) or { businessId, branchId } (one branch).
+// Members record the branch they joined at (joinedBranchId). Bonus points (birthdays) belong to the
+// whole shop, not to a branch, so a one-branch report leaves them out.
+function scopes(scope) {
+  const { branchId, ...base } = scope;
+  return {
+    sales: branchId ? { ...base, branchId } : base,
+    members: branchId ? { ...base, joinedBranchId: branchId } : base,
+    bonuses: branchId ? null : base,
+  };
+}
+
+// Totals for one period. Points issued = purchase points + bonus points (bonusPoints shows the bonus part);
+// sales count purchases only, so a birthday bonus never shows up as money taken.
 async function totals(scope, range) {
   const when = createdIn(range);
-  const [[tx], [rd], newMembers] = await Promise.all([
+  const s = scopes(scope);
+  const [[tx], [rd], newMembers, [bonus]] = await Promise.all([
     Transaction.aggregate([
-      { $match: { ...scope, status: 'Completed', ...when } },
+      { $match: { ...s.sales, status: 'Completed', ...when } },
       { $group: { _id: null, salesCents: { $sum: '$purchaseAmountCents' }, purchases: { $sum: 1 }, pointsIssued: { $sum: '$pointsEarned' } } },
     ]),
     Redemption.aggregate([
-      { $match: { ...scope, ...when } },
+      { $match: { ...s.sales, ...when } },
       { $group: { _id: null, pointsRedeemed: { $sum: '$pointsUsed' }, redemptions: { $sum: 1 } } },
     ]),
-    LoyaltyAccount.countDocuments({ ...scope, ...when }),
+    LoyaltyAccount.countDocuments({ ...s.members, ...when }),
+    s.bonuses ? PointBonus.aggregate([{ $match: { ...s.bonuses, ...when } }, { $group: { _id: null, points: { $sum: '$points' }, count: { $sum: 1 } } }]) : [],
   ]);
   return {
     salesCents: tx?.salesCents || 0,
     purchases: tx?.purchases || 0,
-    pointsIssued: tx?.pointsIssued || 0,
+    pointsIssued: (tx?.pointsIssued || 0) + (bonus?.points || 0),
+    bonusPoints: bonus?.points || 0,
+    bonuses: bonus?.count || 0,
     pointsRedeemed: rd?.pointsRedeemed || 0,
     redemptions: rd?.redemptions || 0,
     newMembers,
@@ -31,16 +48,18 @@ async function totals(scope, range) {
 async function series(scope, range) {
   const key = bucketKey(range.unit);
   const when = createdIn(range);
-  const [tx, rd, first] = await Promise.all([
+  const s = scopes(scope);
+  const [tx, rd, first, bonus] = await Promise.all([
     Transaction.aggregate([
-      { $match: { ...scope, status: 'Completed', ...when } },
+      { $match: { ...s.sales, status: 'Completed', ...when } },
       { $group: { _id: key, salesCents: { $sum: '$purchaseAmountCents' }, purchases: { $sum: 1 }, pointsIssued: { $sum: '$pointsEarned' } } },
     ]),
     Redemption.aggregate([
-      { $match: { ...scope, ...when } },
+      { $match: { ...s.sales, ...when } },
       { $group: { _id: key, pointsRedeemed: { $sum: '$pointsUsed' }, redemptions: { $sum: 1 } } },
     ]),
-    range.unit === 'month' ? Transaction.findOne(scope).sort({ createdAt: 1 }).select('createdAt') : null,
+    range.unit === 'month' ? Transaction.findOne(s.sales).sort({ createdAt: 1 }).select('createdAt') : null,
+    s.bonuses ? PointBonus.aggregate([{ $match: { ...s.bonuses, ...when } }, { $group: { _id: key, points: { $sum: '$points' } } }]) : [],
   ]);
   const rows = new Map(
     bucketStarts(range, first?.createdAt).map((d) => [
@@ -56,7 +75,55 @@ async function series(scope, range) {
     const row = rows.get(new Date(r._id).getTime());
     if (row) Object.assign(row, { pointsRedeemed: r.pointsRedeemed, redemptions: r.redemptions });
   }
+  for (const r of bonus) {
+    const row = rows.get(new Date(r._id).getTime());
+    if (row) row.pointsIssued += r.points;
+  }
   return [...rows.values()];
+}
+
+/**
+ * Every branch of one business side by side for a period: sales, purchases, average sale, points,
+ * rewards handed over, new members, cashiers, and the change in sales against the period before.
+ * Branches with no activity get zeros, so a quiet branch still shows up.
+ */
+async function branchComparison(businessId, range) {
+  const when = createdIn(range);
+  const prevWhen = range.prev ? createdIn(range.prev) : null;
+  const byBranch = (Model, match, group) => Model.aggregate([{ $match: { businessId, ...match } }, { $group: { _id: '$branchId', ...group } }]);
+  const [branches, tx, before, rd, joined, team] = await Promise.all([
+    Branch.find({ businessId }).sort({ createdAt: 1 }).lean(),
+    byBranch(Transaction, { status: 'Completed', ...when }, { salesCents: { $sum: '$purchaseAmountCents' }, purchases: { $sum: 1 }, pointsIssued: { $sum: '$pointsEarned' } }),
+    prevWhen ? byBranch(Transaction, { status: 'Completed', ...prevWhen }, { salesCents: { $sum: '$purchaseAmountCents' } }) : [],
+    byBranch(Redemption, { branchId: { $ne: null }, ...when }, { pointsRedeemed: { $sum: '$pointsUsed' }, redemptions: { $sum: 1 } }),
+    LoyaltyAccount.aggregate([{ $match: { businessId, ...when } }, { $group: { _id: '$joinedBranchId', n: { $sum: 1 } } }]),
+    User.aggregate([{ $match: { businessId, role: 'cashier' } }, { $group: { _id: '$branchId', n: { $sum: 1 } } }]),
+  ]);
+  const map = (rows) => new Map(rows.map((r) => [String(r._id), r]));
+  const [t, b, r, j, c] = [map(tx), map(before), map(rd), map(joined), map(team)];
+  const total = tx.reduce((sum, row) => sum + row.salesCents, 0);
+  return branches
+    .map((br) => {
+      const id = String(br._id);
+      const sales = t.get(id)?.salesCents || 0;
+      const purchases = t.get(id)?.purchases || 0;
+      return {
+        branchId: br._id,
+        name: br.name,
+        status: br.status,
+        salesCents: sales,
+        previousSalesCents: range.prev ? b.get(id)?.salesCents || 0 : null,
+        purchases,
+        averageSaleCents: purchases ? Math.round(sales / purchases) : 0,
+        pointsIssued: t.get(id)?.pointsIssued || 0,
+        pointsRedeemed: r.get(id)?.pointsRedeemed || 0,
+        redemptions: r.get(id)?.redemptions || 0,
+        newMembers: j.get(id)?.n || 0,
+        cashiers: c.get(id)?.n || 0,
+        share: total ? Math.round((sales / total) * 1000) / 1000 : 0,
+      };
+    })
+    .sort((x, y) => y.salesCents - x.salesCents || (x.status === 'active' ? -1 : 1));
 }
 
 // Businesses ranked by sales in the period, with points issued and redeemed
@@ -121,20 +188,23 @@ async function platformOverview(period) {
   };
 }
 
-// The cashier's counter: today's figures, their own shift, recent activity and rewards waiting to be collected
-async function counterSummary(business, user) {
+// The cashier's counter: today's figures, their own shift, recent activity and rewards waiting to be collected.
+// branchId narrows the figures and activity to one branch (a cashier's own branch). Rewards redeemed on a phone
+// and not yet handed over are listed for every branch: the customer may collect at any of them.
+async function counterSummary(business, user, branchId = null) {
   const businessId = business._id;
+  const scope = branchId ? { businessId, branchId } : { businessId };
   const today = periodRange('today');
   const [now, yesterday, chart, mine, recentTx, recentRd, waiting] = await Promise.all([
-    totals({ businessId }, today),
-    totals({ businessId }, today.prev),
-    series({ businessId }, today),
+    totals(scope, today),
+    totals(scope, today.prev),
+    series(scope, today),
     Transaction.aggregate([
       { $match: { businessId, createdBy: user._id, ...createdIn(today) } },
       { $group: { _id: null, salesCents: { $sum: '$purchaseAmountCents' }, purchases: { $sum: 1 }, pointsIssued: { $sum: '$pointsEarned' } } },
     ]),
-    Transaction.find({ businessId }).sort({ createdAt: -1 }).limit(8).populate('customerId', 'name').populate('createdBy', 'name'),
-    Redemption.find({ businessId }).sort({ createdAt: -1 }).limit(8).populate('customerId', 'name'),
+    Transaction.find(scope).sort({ createdAt: -1 }).limit(8).populate('customerId', 'name').populate('createdBy', 'name').populate('branchId', 'name'),
+    Redemption.find(branchId ? { businessId, $or: [{ branchId }, { branchId: null }] } : scope).sort({ createdAt: -1 }).limit(8).populate('customerId', 'name').populate('branchId', 'name'),
     Redemption.find({ businessId, source: 'portal', collectedAt: null }).sort({ createdAt: -1 }).limit(10).populate('customerId', 'name phone'),
   ]);
   const activity = [
@@ -147,6 +217,7 @@ async function counterSummary(business, user) {
       amountCents: t.purchaseAmountCents,
       points: t.pointsEarned,
       by: t.createdBy?.name || null,
+      branch: t.branchId?.name || null,
     })),
     ...recentRd.map((r) => ({
       type: 'redemption',
@@ -159,6 +230,7 @@ async function counterSummary(business, user) {
       code: formatCode(r.code),
       source: r.source,
       collectedAt: r.collectedAt,
+      branch: r.branchId?.name || null,
     })),
   ]
     .sort((a, b) => b.at - a.at)
@@ -181,4 +253,4 @@ async function counterSummary(business, user) {
   };
 }
 
-module.exports = { totals, series, topBusinesses, platformOverview, counterSummary };
+module.exports = { totals, series, branchComparison, topBusinesses, platformOverview, counterSummary };

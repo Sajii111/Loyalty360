@@ -11,11 +11,13 @@ import { TierBadge } from '../../components/tiers';
 import { TIER_NAMES } from '../../lib/tiers';
 import { looksScanned, normaliseCardCode } from '../../lib/cards';
 import ScanCardDialog from '../../components/ScanCard';
+import BranchPicker from '../../components/BranchPicker';
+import { getWorkingBranch } from '../../lib/branch';
 
 const quick = [500, 1000, 2500, 5000];
 
 export default function Checkout() {
-  const { business } = useAuth();
+  const { business, user } = useAuth();
   const toast = useToast();
   const [search, setSearch] = useState('');
   const { data, reload } = useApi(`/customers?search=${encodeURIComponent(search)}`);
@@ -80,7 +82,8 @@ export default function Checkout() {
     try {
       const res = await api('/purchases', {
         method: 'POST',
-        body: { customerId: selected._id, amount: Number(amount), requestId: requestId.current },
+        // Owners pick the branch; a cashier's branch always comes from their login on the server
+        body: { customerId: selected._id, amount: Number(amount), requestId: requestId.current, branchId: user.role === 'owner' ? getWorkingBranch() : undefined },
       });
       if (res.duplicate) toast('That purchase was already recorded, so no extra points were added.');
       setReceipt({ ...res, customer: selected, amount: Number(amount) });
@@ -96,7 +99,7 @@ export default function Checkout() {
 
   return (
     <>
-      <PageHeader title="New purchase" text="Pick the customer, enter the bill, and their points are added at once." />
+      <PageHeader title="New purchase" text="Pick the customer, enter the bill, and their points are added at once." action={<BranchPicker />} />
 
       <div className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(280px,360px)_1fr]">
         {/* Customer picker */}
@@ -242,10 +245,16 @@ export default function Checkout() {
                 <p className="mt-1 text-slate">
                   {rupees(receipt.transaction.purchaseAmountCents)}
                   {receipt.balance !== undefined && <> · new balance <Points value={receipt.balance} /></>}
+                  {receipt.branch && <> · at {receipt.branch.name}</>}
                 </p>
                 {receipt.tierUp && (
                   <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-surface px-3.5 py-1.5 text-sm font-semibold shadow-sm">
                     <TierBadge tier={receipt.tierUp} size="sm" /> {receipt.customer.name.split(' ')[0]} just reached {TIER_NAMES[receipt.tierUp]}
+                  </p>
+                )}
+                {receipt.referral && (
+                  <p className="mt-2 text-sm font-medium text-brand">
+                    First purchase: {receipt.referral.referrerName} earned {num(receipt.referral.points)} points for inviting {receipt.customer.name.split(' ')[0]}
                   </p>
                 )}
                 {receipt.notification && (

@@ -8,6 +8,8 @@ import { useAuth } from '../../lib/auth';
 import { longDay, num, rupees } from '../../lib/format';
 import { TrendChart, bucketLabel, bucketTitle } from '../../components/charts';
 import { Avatar, Badge, Button, Delta, Empty, ErrorNote, PageHeader, Points, Section, Skeleton, StatRow, cx, inputClass, useToast } from '../../components/ui';
+import BranchPicker from '../../components/BranchPicker';
+import { getWorkingBranch } from '../../lib/branch';
 
 const time = (d) => new Date(d).toLocaleTimeString('en-LK', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Colombo' });
 const ago = (d) => {
@@ -54,6 +56,7 @@ export default function Counter() {
         text={`${longDay()} · ${business.name}`}
         action={
           <>
+            <BranchPicker />
             <Button variant="outline" icon={RefreshCw} onClick={reload} loading={loading && Boolean(data)} aria-label="Refresh the counter">
               <span className="max-sm:hidden">Refresh</span>
             </Button>
@@ -138,7 +141,7 @@ function CollectReward({ onCollected }) {
   const handOver = async () => {
     setState((s) => ({ ...s, busy: true, error: null }));
     try {
-      const { redemption } = await api(`/redemptions/${state.found._id}/collect`, { method: 'POST' });
+      const { redemption } = await api(`/redemptions/${state.found._id}/collect`, { method: 'POST', body: { branchId: getWorkingBranch() } });
       setState({ busy: false, error: null, found: redemption, done: true });
       toast(`${redemption.rewardName} handed over to ${redemption.customerId?.name || 'the customer'}`);
       onCollected();
@@ -249,7 +252,7 @@ function Waiting({ items, onCollected }) {
   const handOver = async (w) => {
     setBusy(w.id);
     try {
-      await api(`/redemptions/${w.id}/collect`, { method: 'POST' });
+      await api(`/redemptions/${w.id}/collect`, { method: 'POST', body: { branchId: getWorkingBranch() } });
       toast(`${w.rewardName} handed over to ${w.customerName}`);
       onCollected();
     } catch (err) {
@@ -380,6 +383,9 @@ function FindCustomer() {
 }
 
 function Activity({ items, loading }) {
+  const { user } = useAuth();
+  // The owner's counter covers every branch, so each row says where it happened
+  const showBranch = user.role === 'owner' && new Set((items || []).map((a) => a.branch).filter(Boolean)).size > 1;
   const [all, setAll] = useState(false);
   const shown = all ? items : items?.slice(0, 6);
   return (
@@ -402,6 +408,7 @@ function Activity({ items, loading }) {
                   <p className="truncate text-xs text-slate">
                     {time(a.at)}
                     {a.type === 'purchase' && a.by ? ` · by ${a.by}` : ''}
+                    {a.branch && showBranch ? ` · ${a.branch}` : ''}
                     {a.type === 'redemption' && (a.source === 'portal' ? (a.collectedAt ? ' · collected' : ' · waiting') : ' · at the counter')}
                   </p>
                 </div>

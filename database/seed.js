@@ -19,6 +19,9 @@ const businesses = [
   { name: 'Royal Restaurant', category: 'Restaurant', loyaltyRules: { purchaseAmount: 100, points: 2 }, owner: 'owner@royal.lk', cashier: 'cashier@royal.lk' },
 ];
 
+// Birthdays are day and month only. Set one to today's date in the app to demo the birthday campaign.
+const birthdays = [{ day: 14, month: 3 }, { day: 2, month: 8 }, { day: 29, month: 2 }];
+
 const customers = [
   ['Nimali Perera', '+94770000001', 'nimali@example.com'],
   ['Kasun Fernando', '+94770000002', 'kasun@example.com'],
@@ -46,13 +49,15 @@ async function main() {
   const passwordHash = await bcrypt.hash(PASSWORD, 10);
   await m.User.create({ name: 'Platform Admin', email: 'admin@loyalty360.lk', passwordHash, role: 'admin' });
 
-  const customerDocs = await m.Customer.insertMany(customers.map(([name, phone, email]) => ({ name, phone, email })));
+  const customerDocs = await m.Customer.insertMany(customers.map(([name, phone, email], k) => ({ name, phone, email, birthday: birthdays[k] || null })));
 
   for (const [i, b] of businesses.entries()) {
     const business = await m.Business.create({ name: b.name, category: b.category, loyaltyRules: b.loyaltyRules });
+    // Every business starts with one branch (Free plan: 1 open branch; Premium: up to 3)
+    const branch = await m.Branch.create({ businessId: business._id, name: 'Main branch', nameKey: 'main branch' });
     await m.User.create([
       { name: `${b.name} Owner`, email: b.owner, passwordHash, role: 'owner', businessId: business._id },
-      { name: `${b.name} Cashier`, email: b.cashier, passwordHash, role: 'cashier', businessId: business._id },
+      { name: `${b.name} Cashier`, email: b.cashier, passwordHash, role: 'cashier', businessId: business._id, branchId: branch._id },
     ]);
     await m.Subscription.create({ businessId: business._id, plan: 'free', status: 'none' });
     const rewards = await m.Reward.insertMany(rewardSets[i].map(([name, requiredPoints]) => ({ businessId: business._id, name, requiredPoints })));
@@ -73,6 +78,7 @@ async function main() {
           purchaseAmountCents: amountCents,
           pointsEarned: pts,
           requestId: `seed-${i}-${k}-${n}`,
+          branchId: branch._id,
           createdAt: new Date(Date.now() - (n * 5 + k) * 86400000),
         });
       }
@@ -84,13 +90,14 @@ async function main() {
         redeemed = rewards[0].requiredPoints;
         await m.Redemption.create({
           businessId: business._id, customerId: c._id, rewardId: rewards[0]._id, rewardName: rewards[0].name,
-          pointsUsed: redeemed, requestId: `seed-red-${i}-${k}`,
+          pointsUsed: redeemed, requestId: `seed-red-${i}-${k}`, branchId: branch._id, collectedAt: new Date(),
         });
       }
       await m.LoyaltyAccount.create({
         businessId: business._id, customerId: c._id,
         availablePoints: balance - redeemed, totalEarned: earned, totalRedeemed: redeemed,
         consent: { whatsapp: k % 3 !== 2 },
+        joinedBranchId: branch._id,
       });
     }
     console.log(`Seeded ${b.name}: ${members.length} members, ${rewards.length} rewards`);

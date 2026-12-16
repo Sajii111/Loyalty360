@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Check, Crown, Gift, ScanLine, Trophy } from 'lucide-react';
+import { ArrowRight, Check, Crown, Gift, MapPin, ScanLine, Trophy } from 'lucide-react';
 import { useApi } from '../../lib/useApi';
 import { useAuth } from '../../lib/auth';
 import { longDay, num, rupees } from '../../lib/format';
@@ -7,7 +7,7 @@ import { PERIODS, periodFrom } from '../../lib/periods';
 import { PointsBars, TrendChart, bucketLabel, bucketTitle } from '../../components/charts';
 import { TierBadge } from '../../components/tiers';
 import { tierFor } from '../../lib/tiers';
-import { AnimatedNumber, Avatar, Button, Delta, Empty, ErrorNote, PageHeader, Points, Section, Segmented, Skeleton, StatRow, cx } from '../../components/ui';
+import { AnimatedNumber, Avatar, Badge, Button, Delta, Empty, ErrorNote, PageHeader, Points, Section, Segmented, Select, Skeleton, StatRow, Table, cx } from '../../components/ui';
 
 const greeting = () => {
   const h = Number(new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Colombo' }));
@@ -19,8 +19,20 @@ export default function Overview() {
   const { user, business } = useAuth();
   const [params, setParams] = useSearchParams();
   const period = periodFrom(params.get('period'));
-  const overview = useApi(`/analytics/overview?period=${period.value}`);
+  const branchList = useApi('/branches');
+  const branches = branchList.data?.branches || [];
+  const multi = branches.length > 1;
+  const branchParam = params.get('branch');
+  const branch = multi ? branches.find((b) => b._id === branchParam) || null : null;
+  const overview = useApi(`/analytics/overview?period=${period.value}${branch ? `&branch=${branch._id}` : ''}`);
+  const compare = useApi(multi ? `/analytics/branches?period=${period.value}` : null);
   const summary = useApi('/analytics/summary');
+  const setParam = (key, value, fallback) => {
+    const next = new URLSearchParams(params);
+    if (value === fallback) next.delete(key);
+    else next.set(key, value);
+    setParams(next, { replace: true });
+  };
   const o = overview.data;
   const s = summary.data;
   const unit = o?.unit || 'day';
@@ -39,10 +51,23 @@ export default function Overview() {
     <>
       <PageHeader
         title={`${greeting()}, ${user.name.split(' ')[0]}`}
-        text={`${longDay()}. How ${business.name} is doing ${period.long}.`}
+        text={`${longDay()}. How ${branch ? `${business.name}, ${branch.name},` : business.name} is doing ${period.long}.`}
         action={
           <>
-            <Segmented label="Period" value={period.value} onChange={(v) => setParams(v === '30d' ? {} : { period: v }, { replace: true })} options={PERIODS.map(({ value: v, label }) => ({ value: v, label }))} />
+            {multi && (
+              <span className="block w-48">
+                <Select className="h-10 font-semibold" value={branch?._id || 'all'} onChange={(e) => setParam('branch', e.target.value, 'all')} aria-label="Branch">
+                  <option value="all">All branches</option>
+                  {branches.map((b) => (
+                    <option key={b._id} value={b._id}>
+                      {b.name}
+                      {b.status !== 'active' ? ' (switched off)' : ''}
+                    </option>
+                  ))}
+                </Select>
+              </span>
+            )}
+            <Segmented label="Period" value={period.value} onChange={(v) => setParam('period', v, '30d')} options={PERIODS.map(({ value: v, label }) => ({ value: v, label }))} />
             <Button as={Link} to="/dashboard/checkout" icon={ScanLine}>New purchase</Button>
           </>
         }
@@ -53,11 +78,18 @@ export default function Overview() {
         label={`Figures ${period.long}`}
         items={[
           { label: 'Sales', value: value((o?.totals.salesCents || 0) / 100, { prefix: 'Rs. ' }), meta: meta(o?.totals.salesCents, o?.previous?.salesCents, o && `${num(o.totals.purchases)} purchases`) },
-          { label: 'Points issued', tone: 'gold', value: value(o?.totals.pointsIssued), meta: meta(o?.totals.pointsIssued, o?.previous?.pointsIssued) },
+          {
+            label: 'Points issued',
+            tone: 'gold',
+            value: value(o?.totals.pointsIssued),
+            meta: meta(o?.totals.pointsIssued, o?.previous?.pointsIssued, o?.totals.bonusPoints ? `${num(o.totals.bonusPoints)} bonus points (birthdays, referrals)` : null),
+          },
           { label: 'Points redeemed', value: value(o?.totals.pointsRedeemed), meta: meta(o?.totals.pointsRedeemed, o?.previous?.pointsRedeemed, o && `${num(o.totals.redemptions)} rewards`) },
           { label: 'New members', value: value(o?.totals.newMembers), meta: meta(o?.totals.newMembers, o?.previous?.newMembers, s && `${num(s.customerCount)} in all`) },
         ]}
       />
+
+      {multi && !branch && <BranchCompare data={compare.data} error={compare.error} reload={compare.reload} period={period} onPick={(id) => setParam('branch', id, 'all')} />}
 
       <div className="mt-14 grid gap-x-14 gap-y-14 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-14">
@@ -175,6 +207,63 @@ export default function Overview() {
   );
 }
 
+// Every branch side by side for the period. Click a branch to see only its figures.
+function BranchCompare({ data, error, reload, period, onPick }) {
+  const rows = data?.branches || [];
+  const top = Math.max(1, ...rows.map((r) => r.salesCents));
+  return (
+    <Section className="mt-14" title="Branches" text={`Sales and points at each branch ${period.long}. Points are shared: members earn and redeem at any branch.`}>
+      <ErrorNote error={error} onRetry={reload} />
+      {!data ? (
+        <Skeleton className="h-40 w-full" />
+      ) : (
+        <Table
+          caption={`Branches compared ${period.long}`}
+          rows={rows}
+          rowKey={(r) => r.branchId}
+          onRowClick={(r) => onPick(r.branchId)}
+          columns={[
+            {
+              key: 'name',
+              label: 'Branch',
+              render: (r) => (
+                <span className="flex min-w-[9rem] items-center gap-2 font-semibold">
+                  <MapPin className="size-4 shrink-0 text-brand" aria-hidden="true" />
+                  {r.name}
+                  {r.status !== 'active' && <Badge tone="gray">off</Badge>}
+                </span>
+              ),
+            },
+            {
+              key: 'sales',
+              label: 'Sales',
+              render: (r) => (
+                <span className="block min-w-[10rem]">
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="font-semibold tabular">{rupees(r.salesCents)}</span>
+                    <span className="text-xs text-slate tabular">{Math.round(r.share * 100)}%</span>
+                  </span>
+                  <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-well">
+                    <span className="block h-full origin-left rounded-full bg-forest-500" style={{ transform: `scaleX(${r.salesCents / top})` }} />
+                  </span>
+                  {period.vs && r.previousSalesCents !== null && (r.salesCents > 0 || r.previousSalesCents > 0) && (
+                    <Delta now={r.salesCents} before={r.previousSalesCents} label="" none="First sales" className="mt-1" />
+                  )}
+                </span>
+              ),
+            },
+            { key: 'purchases', label: 'Purchases', align: 'right', render: (r) => <span className="tabular">{num(r.purchases)}</span> },
+            { key: 'avg', label: 'Average bill', align: 'right', className: 'max-md:hidden', render: (r) => <span className="tabular">{r.purchases ? rupees(Math.round(r.averageSaleCents / 100) * 100) : '–'}</span> },
+            { key: 'issued', label: 'Points given', align: 'right', className: 'max-sm:hidden', render: (r) => <span className="font-semibold text-saffron-600 tabular">{num(r.pointsIssued)}</span> },
+            { key: 'redeemed', label: 'Redeemed', align: 'right', className: 'max-lg:hidden', render: (r) => <span className="tabular">{num(r.pointsRedeemed)}</span> },
+            { key: 'members', label: 'New members', align: 'right', className: 'max-lg:hidden', render: (r) => <span className="tabular">{num(r.newMembers)}</span> },
+          ]}
+        />
+      )}
+    </Section>
+  );
+}
+
 // Free plan: the charts are a Premium feature, offered once in a dark brand panel
 function Upsell({ canUpgrade }) {
   return (
@@ -185,7 +274,7 @@ function Upsell({ canUpgrade }) {
         See your sales and points day by day
       </h2>
       <ul className="relative mt-5 space-y-2.5 text-[15px] text-white/80">
-        {['Daily, monthly and hourly charts', 'The rewards your customers redeem most', 'A WhatsApp message after every visit', 'Up to 1,000 members'].map((t) => (
+        {['Daily, monthly and hourly charts', 'The rewards your customers redeem most', 'A WhatsApp message after every visit', 'Birthday points and a referral programme', 'Up to 3 branches and 1,000 members'].map((t) => (
           <li key={t} className="flex items-center gap-2.5">
             <Check className="size-4 shrink-0 text-saffron-500" aria-hidden="true" />
             {t}

@@ -57,6 +57,53 @@ printjson(db.transactions.aggregate([
   { $sort: { _id: 1 } }
 ]).toArray());
 
+// ---------- Multi-branch: every branch side by side, last 30 days ----------
+// $group by branchId, then $lookup the branch name. Points stay one balance per member, shared by all branches.
+print("\n5) Sales per branch (last 30 days)");
+printjson(db.transactions.aggregate([
+  { $match: { businessId: B, status: "Completed", createdAt: { $gte: new Date(Date.now() - 30 * 864e5) } } },
+  { $group: { _id: "$branchId", salesRs: { $sum: { $divide: ["$purchaseAmountCents", 100] } }, purchases: { $sum: 1 }, pointsIssued: { $sum: "$pointsEarned" } } },
+  { $lookup: { from: "branches", localField: "_id", foreignField: "_id", as: "branch" } },
+  { $project: { _id: 0, branch: { $first: "$branch.name" }, salesRs: 1, purchases: 1, averageBillRs: { $round: [{ $divide: ["$salesRs", "$purchases"] }, 0] }, pointsIssued: 1 } },
+  { $sort: { salesRs: -1 } }
+]).toArray());
+
+// ---------- Points issued = purchase points + bonus points (birthdays), with $unionWith ----------
+// Bonuses live in point_bonuses, not transactions, so sales totals never count a birthday as money taken.
+print("\n6) Points issued by kind");
+printjson(db.transactions.aggregate([
+  { $match: { businessId: B, status: "Completed" } },
+  { $project: { kind: "purchase", points: "$pointsEarned" } },
+  { $unionWith: { coll: "point_bonuses", pipeline: [{ $match: { businessId: B } }, { $project: { kind: "$kind", points: "$points" } }] } },
+  { $group: { _id: "$kind", points: { $sum: "$points" }, records: { $sum: 1 } } }
+]).toArray());
+
+// ---------- Birthday campaign: members of this shop with a birthday today (Sri Lanka date) ----------
+const local = new Date(Date.now() + 330 * 60000);
+const today = { day: local.getUTCDate(), month: local.getUTCMonth() + 1 };
+print(`\n7) Birthdays today (${today.day}/${today.month}) at ${business.name}`);
+printjson(db.loyalty_accounts.aggregate([
+  { $match: { businessId: B } },
+  { $lookup: { from: "customers", localField: "customerId", foreignField: "_id", as: "customer" } },
+  { $unwind: "$customer" },
+  { $match: { "customer.birthday.day": today.day, "customer.birthday.month": today.month, "customer.deletedAt": null } },
+  { $project: { _id: 0, name: "$customer.name", availablePoints: 1 } }
+]).toArray());
+
+// ---------- Referral programme: the members who invite the most ----------
+// $group friends by who invited them ($ifNull counts paid links), then $lookup the member and their name.
+print("\n8) Top referrers");
+printjson(db.loyalty_accounts.aggregate([
+  { $match: { businessId: B, referredBy: { $ne: null } } },
+  { $group: { _id: "$referredBy", friendsJoined: { $sum: 1 }, firstPurchaseMade: { $sum: { $cond: [{ $ifNull: ["$referralPaidAt", false] }, 1, 0] } } } },
+  { $sort: { firstPurchaseMade: -1, friendsJoined: -1 } },
+  { $limit: 5 },
+  { $lookup: { from: "loyalty_accounts", localField: "_id", foreignField: "_id", as: "member" } },
+  { $unwind: "$member" },
+  { $lookup: { from: "customers", localField: "member.customerId", foreignField: "_id", as: "customer" } },
+  { $project: { _id: 0, name: { $first: "$customer.name" }, code: "$member.referralCode", friendsJoined: 1, firstPurchaseMade: 1 } }
+]).toArray());
+
 // ---------- Explain: prove the index is used ----------
 print("\nIndex used by the tenant transaction query:");
 const plan = db.transactions.find({ businessId: B }).sort({ createdAt: -1 }).explain("queryPlanner");

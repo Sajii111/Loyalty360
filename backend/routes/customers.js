@@ -1,5 +1,5 @@
 const express = require('express');
-const { Customer, LoyaltyAccount, Transaction, Redemption, Notification, User } = require('../models');
+const { Customer, LoyaltyAccount, Transaction, Redemption, Notification, PointBonus, User } = require('../models');
 const { AppError } = require('../middleware/errors');
 const { requireRole } = require('../middleware/auth');
 const { removeMember, requireTypedName } = require('../services/accounts');
@@ -8,6 +8,10 @@ const { getEntitlement } = require('../services/entitlement');
 const { requireObjectId } = require('../services/loyalty');
 const { notify } = require('../services/messaging');
 const { normaliseCardCode } = require('../services/cards');
+const { workingBranch } = require('../services/branches');
+const { validateBirthday } = require('../services/birthdays');
+const { createMembership, findReferrerForSignup, firstName, programmeOn, referralInfo } = require('../services/referrals');
+const { normaliseCode } = require('../services/codes');
 
 const router = express.Router();
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -72,32 +76,55 @@ router.get('/card/:code', async (req, res) => {
   });
 });
 
-// Register a customer to this business (re-uses the profile if the phone already exists)
+// Cashier checks a referral code before signing someone up: "whose code is this?" (this shop only).
+// Answers with the member's first name and the points on offer, so the cashier can say it to the customer.
+router.get('/referral/:code', async (req, res) => {
+  const { limits } = await getEntitlement(req.businessId);
+  if (!programmeOn(req.business, limits)) throw new AppError(409, 'Your referral programme is switched off.', 'REFERRALS_OFF');
+  const code = normaliseCode(req.params.code);
+  if (!code) throw new AppError(400, 'A referral code has 6 letters and numbers, like K7Q-2MX.', 'BAD_REFERRAL_CODE');
+  const { customer } = await findReferrerForSignup({ business: req.business, limits, code });
+  const p = req.business.referralProgramme;
+  res.json({ referrer: { firstName: firstName(customer.name) }, friendPoints: p.friendPoints, referrerPoints: p.referrerPoints });
+});
+
+// Register a customer to this business (re-uses the profile if the phone already exists).
+// Body: { name, phone, email?, consentWhatsapp?, birthday?: { day, month }, branchId? (owners only), referralCode? }
+// Only a brand-new member of THIS shop can join with a referral code; the code must belong to this shop.
 router.post('/', async (req, res) => {
   const { name, phone, email, consentWhatsapp = false } = req.body;
   if (!name || !phone) throw new AppError(400, 'Name and phone are required');
   if (!/^\+\d{9,15}$/.test(phone)) throw new AppError(400, 'Phone must be in international format, e.g. +94771234567');
+  const birthday = validateBirthday(req.body.birthday);
+  const branch = await workingBranch(req, req.body.branchId);
 
   const { limits } = await getEntitlement(req.businessId);
   const count = await LoyaltyAccount.countDocuments({ businessId: req.businessId });
   if (count >= limits.customerLimit) {
     throw new AppError(403, `Your plan allows ${limits.customerLimit} customers. Upgrade to Premium for more.`, 'PLAN_LIMIT');
   }
+  const typed = req.body.referralCode;
+  const referrer =
+    typed !== undefined && typed !== null && String(typed).trim() !== ''
+      ? await findReferrerForSignup({ business: req.business, limits, code: typed, phone })
+      : null;
 
   let customer = await Customer.findOne({ phone });
-  if (!customer) customer = await Customer.create({ name, phone, email: email || null });
-
-  let account;
-  try {
-    account = await LoyaltyAccount.create({
-      businessId: req.businessId,
-      customerId: customer._id,
-      consent: { whatsapp: Boolean(consentWhatsapp) },
-    });
-  } catch (err) {
-    if (err.code === 11000) throw new AppError(409, 'This customer is already a member of your business');
-    throw err;
+  if (!customer) customer = await Customer.create({ name, phone, email: email || null, birthday });
+  else if (birthday && !customer.birthday?.month) {
+    // An existing person (member of another shop) gets the birthday only if they have none yet
+    customer.birthday = birthday;
+    await customer.save();
   }
+
+  const { account, welcome } = await createMembership({
+    businessId: req.businessId,
+    customerId: customer._id,
+    consent: { whatsapp: Boolean(consentWhatsapp) },
+    joinedBranchId: branch._id,
+    referrer,
+    programme: req.business.referralProgramme,
+  });
 
   const notification = await notify({
     business: req.business,
@@ -105,10 +132,11 @@ router.post('/', async (req, res) => {
     customer,
     eventType: 'welcome',
     relatedId: account._id,
-    data: {},
+    data: { welcomePoints: welcome?.points || 0 },
   });
 
-  res.status(201).json({ customer, account, notification });
+  const referral = referrer ? { referrerName: firstName(referrer.customer.name), welcomePoints: welcome?.points || 0, referrerPoints: account.referralReward } : null;
+  res.status(201).json({ customer, account, notification, referral });
 });
 
 // Helper: 404 unless this customer belongs to the logged-in business (tenant isolation)
@@ -131,18 +159,22 @@ async function profileAccess(req, customerId) {
 
 router.get('/:id', async (req, res) => {
   const account = await loadMembership(req);
-  const [customer, transactions, redemptions, notifications, access] = await Promise.all([
+  const mine = { businessId: req.businessId, customerId: account.customerId };
+  const [customer, transactions, redemptions, notifications, access, bonuses, visits] = await Promise.all([
     Customer.findById(account.customerId),
-    Transaction.find({ businessId: req.businessId, customerId: account.customerId }).sort({ createdAt: -1 }).limit(50),
-    Redemption.find({ businessId: req.businessId, customerId: account.customerId }).sort({ createdAt: -1 }).limit(50),
-    Notification.find({ businessId: req.businessId, customerId: account.customerId }).sort({ createdAt: -1 }).limit(20),
+    Transaction.find(mine).sort({ createdAt: -1 }).limit(50).populate('branchId', 'name'),
+    Redemption.find(mine).sort({ createdAt: -1 }).limit(50).populate('branchId', 'name'),
+    Notification.find(mine).sort({ createdAt: -1 }).limit(20),
     profileAccess(req, account.customerId),
+    PointBonus.find(mine).sort({ createdAt: -1 }).limit(20).populate('relatedCustomerId', 'name'),
+    Transaction.countDocuments(mine),
   ]);
   const thresholds = thresholdsOf(req.business);
-  res.json({ customer, account, tier: tierFor(account.totalEarned, thresholds), tiers: thresholds, access, transactions, redemptions, notifications });
+  const referral = await referralInfo(account);
+  res.json({ customer, account, tier: tierFor(account.totalEarned, thresholds), tiers: thresholds, access, transactions, redemptions, notifications, bonuses, visits, referral });
 });
 
-// Edit a member's details. Body: { name?, phone?, email? }. The main use: adding the email of a customer
+// Edit a member's details. Body: { name?, phone?, email?, birthday? }. The main use: adding the email of a customer
 // added without one, so they can open their wallet. A member with a wallet login edits their own details.
 router.patch('/:id', async (req, res) => {
   const account = await loadMembership(req);
@@ -157,10 +189,16 @@ router.patch('/:id', async (req, res) => {
   const phone = req.body.phone !== undefined ? String(req.body.phone).replace(/[\s-]/g, '') : customer.phone;
   const rawEmail = req.body.email !== undefined ? String(req.body.email || '').trim().toLowerCase() : customer.email || '';
   const email = rawEmail || null;
+  const birthday = req.body.birthday !== undefined ? validateBirthday(req.body.birthday) : customer.birthday?.month ? customer.birthday : null;
+  const sameBirthday = (a, b) => (a?.day || null) === (b?.day || null) && (a?.month || null) === (b?.month || null);
 
   const same = (a, b) => String(a || '').trim().replace(/\s+/g, ' ').toLowerCase() === String(b || '').trim().replace(/\s+/g, ' ').toLowerCase();
-  if (access.sharedWithOtherShops && (!same(name, customer.name) || phone !== customer.phone || (customer.email && !same(email, customer.email)))) {
-    throw new AppError(409, `${customer.name} is also a member at another shop, so only a missing email can be added here.`, 'SHARED_PROFILE');
+  const birthdayChanged = !sameBirthday(birthday, customer.birthday?.month ? customer.birthday : null);
+  if (
+    access.sharedWithOtherShops &&
+    (!same(name, customer.name) || phone !== customer.phone || (customer.email && !same(email, customer.email)) || (customer.birthday?.month && birthdayChanged))
+  ) {
+    throw new AppError(409, `${customer.name} is also a member at another shop, so only a missing email or birthday can be added here.`, 'SHARED_PROFILE');
   }
   if (!name || name.length > 80) throw new AppError(400, 'Enter the customer\'s name (up to 80 characters).');
   if (!/^\+\d{9,15}$/.test(phone)) throw new AppError(400, 'Phone must be in international format, e.g. +94771234567');
@@ -176,7 +214,7 @@ router.patch('/:id', async (req, res) => {
     if (otherProfile || otherLogin) throw new AppError(409, 'This email already belongs to another account.');
   }
 
-  customer.set({ name, phone, email });
+  customer.set({ name, phone, email, birthday });
   await customer.save();
   res.json({ customer });
 });
