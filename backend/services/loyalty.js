@@ -3,6 +3,7 @@ const { LoyaltyAccount, Transaction, Reward, Redemption } = require('../models')
 const { AppError } = require('../middleware/errors');
 const { toCents, calculatePoints } = require('./points');
 const { generateCode } = require('./codes');
+const { payReferralOnPurchase } = require('./referrals');
 
 // Only accept a real ObjectId string. Blocks NoSQL injection such as {"$gt": ""}
 // and missing ids (an undefined filter key would otherwise match ANY account).
@@ -19,7 +20,7 @@ function requireRequestId(requestId) {
 
 // PURCHASE: insert transaction + add points in ONE MongoDB transaction.
 // Same requestId again -> returns the first result, no extra points.
-async function recordPurchase({ business, customerId, amount, requestId, userId }) {
+async function recordPurchase({ business, customerId, amount, requestId, userId, branchId = null }) {
   requireRequestId(requestId);
   customerId = requireObjectId(customerId, 'customerId');
   const amountCents = toCents(amount);
@@ -40,10 +41,12 @@ async function recordPurchase({ business, customerId, amount, requestId, userId 
       if (!account) throw new AppError(404, 'Customer is not a member of this business');
 
       const [transaction] = await Transaction.create(
-        [{ businessId, customerId, purchaseAmountCents: amountCents, pointsEarned, requestId, createdBy: userId }],
+        [{ businessId, customerId, purchaseAmountCents: amountCents, pointsEarned, requestId, createdBy: userId, branchId }],
         { session }
       );
-      result = { transaction, account };
+      // Referral: the friend's first purchase pays the member who invited them, in this same transaction
+      const referral = await payReferralOnPurchase({ friend: account, session });
+      result = { transaction, account, referral };
     });
     return { ...result, duplicate: false };
   } catch (err) {
@@ -59,7 +62,7 @@ async function recordPurchase({ business, customerId, amount, requestId, userId 
 // REDEMPTION: conditional atomic deduction ($gte) + redemption record in one transaction.
 // source 'counter': staff redeemed it, so it is handed over (collected) at once.
 // source 'portal': the customer redeemed it on their phone; staff confirm the code when they hand it over.
-async function redeemReward({ businessId, customerId, rewardId, requestId, source = 'counter', userId = null }) {
+async function redeemReward({ businessId, customerId, rewardId, requestId, source = 'counter', userId = null, branchId = null }) {
   requireRequestId(requestId);
   customerId = requireObjectId(customerId, 'customerId');
   rewardId = requireObjectId(rewardId, 'rewardId');
@@ -108,6 +111,7 @@ async function redeemReward({ businessId, customerId, rewardId, requestId, sourc
               source,
               collectedAt: collected ? new Date() : null,
               collectedBy: collected ? userId : null,
+              branchId: collected ? branchId : null, // a phone redemption gets its branch when it is handed over
             },
           ],
           { session }

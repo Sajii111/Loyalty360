@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowDownLeft, Check, Copy, Gift, MessageCircle, QrCode, RefreshCw, RotateCw, Store, Ticket } from 'lucide-react';
+import { ArrowDownLeft, Cake, Check, Copy, Gift, MessageCircle, QrCode, RefreshCw, RotateCw, Share2, Store, Ticket, UsersRound } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api, newRequestId } from '../../lib/api';
 import { scrollToElement } from '../../lib/smoothScroll';
@@ -14,6 +14,8 @@ import { PortalSheet } from './PortalShell';
 import { TierBadge, TierProgress } from '../../components/tiers';
 import { TIER_NAMES } from '../../lib/tiers';
 import { formatCardCode, qrValue } from '../../lib/cards';
+import { formatBirthday } from '../../lib/birthday';
+import BirthdayEditor from '../../components/BirthdayEditor';
 
 const greeting = () => {
   const h = Number(new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Colombo' }));
@@ -196,7 +198,7 @@ export default function Wallet() {
         ) : !active ? (
           <Empty icon={Store} title="Your wallet is empty" text="Shops on Loyalty360 add you with your phone number and this email. Ask at the counter next time you pay." />
         ) : (
-          <Membership key={active.business._id} m={active} onChanged={reload} onRedeem={setRedeeming} />
+          <Membership key={active.business._id} m={active} profile={data.profile} onChanged={reload} onRedeem={setRedeeming} />
         )}
       </PortalSheet>
 
@@ -269,7 +271,7 @@ function CardCodeRow({ m, onChanged }) {
         <QrCode className="mt-0.5 size-[18px] shrink-0 text-brand" aria-hidden="true" />
         <div className="min-w-0">
           <p className="text-sm font-semibold">
-            Member card <span className="code ml-1 font-bold">{formatCardCode(m.account.cardCode)}</span>
+            Member card <span className="code ml-1 whitespace-nowrap font-bold">{formatCardCode(m.account.cardCode)}</span>
           </p>
           <p className="text-sm text-slate">Shared a photo of your card, or lost your phone? Get a new code and the old one stops working.</p>
         </div>
@@ -287,7 +289,7 @@ function CardCodeRow({ m, onChanged }) {
   );
 }
 
-function Membership({ m, onChanged, onRedeem }) {
+function Membership({ m, profile, onChanged, onRedeem }) {
   const toast = useToast();
   const balance = m.account.availablePoints;
   const rules = m.business.loyaltyRules || { points: 1, purchaseAmount: 100 };
@@ -386,8 +388,111 @@ function Membership({ m, onChanged, onRedeem }) {
             <Switch checked={m.account.consent.whatsapp} onChange={toggle} disabled={busy} label={`WhatsApp updates from ${m.business.name}`} />
           </div>
           <CardCodeRow m={m} onChanged={onChanged} />
+          <BirthdayRow m={m} profile={profile} onChanged={onChanged} />
+          {m.referral && <ReferralRow m={m} />}
         </section>
       </div>
+    </div>
+  );
+}
+
+// Bonus points, in words. Other members appear by first name only.
+function bonusTitle(b) {
+  if (b.kind === 'birthday') return 'Birthday points';
+  if (b.kind === 'referral') return b.relatedName ? `${b.relatedName} made their first purchase` : 'A friend made their first purchase';
+  if (b.kind === 'referral_welcome') return b.relatedName ? `Welcome points from ${b.relatedName}’s code` : 'Welcome points from a friend’s code';
+  return 'Bonus points';
+}
+
+// The member's own referral code at this shop, with Copy and Share on WhatsApp, and how their friends are doing
+function ReferralRow({ m }) {
+  const toast = useToast();
+  const r = m.referral;
+  const [copied, setCopied] = useState(false);
+  const text = `Join ${m.business.name} rewards with my code ${r.code}${r.friendPoints ? ` and get ${r.friendPoints} bonus points` : ''}. Tell the cashier the code when you sign up.`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(r.code);
+      setCopied(true);
+      toast(`Code ${r.code} copied`);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast(`Your code is ${r.code}`);
+    }
+  };
+  const f = r.friends;
+  return (
+    <div className="mt-3 rounded-2xl bg-well px-5 py-4">
+      <div className="flex min-w-0 items-start gap-3">
+        <UsersRound className="mt-0.5 size-[18px] shrink-0 text-brand" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">
+            Invite friends <span className="code ml-1 whitespace-nowrap font-bold">{r.code}</span>
+          </p>
+          <p className="text-sm text-slate">
+            {r.live
+              ? `A friend who joins with your code gets ${num(r.friendPoints)} points. You get ${num(r.referrerPoints)} when they make their first purchase${r.maxPerMember ? `, for up to ${r.maxPerMember} friends` : ''}.`
+              : `${m.business.name} has paused its referral programme.`}
+          </p>
+          {(f.joined > 0 || r.invitedBy) && (
+            <p className="mt-1.5 text-xs text-slate">
+              {f.joined > 0 && (
+                <>
+                  {f.joined} {f.joined === 1 ? 'friend' : 'friends'} joined · <span className="font-semibold text-saffron-600">+{num(f.earned)}</span> earned
+                  {f.waiting > 0 && ` · ${f.waiting} still to make a first purchase`}
+                </>
+              )}
+              {f.joined > 0 && r.invitedBy && ' · '}
+              {r.invitedBy && `You joined with ${r.invitedBy.name}’s code`}
+            </p>
+          )}
+        </div>
+      </div>
+      {r.live && (
+        <div className="mt-3 flex flex-wrap gap-2 pl-[30px]">
+          <Button size="sm" variant="outline" icon={copied ? Check : Copy} onClick={copy}>
+            {copied ? 'Copied' : 'Copy code'}
+          </Button>
+          <Button size="sm" variant="outline" icon={Share2} as="a" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">
+            Share on WhatsApp
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The member's birthday (day and month), and what this shop gives on the day
+function BirthdayRow({ m, profile, onChanged }) {
+  const [open, setOpen] = useState(false);
+  const label = formatBirthday(profile?.birthday);
+  const gift = m.birthdayBonus
+    ? `${m.business.name} gives you ${num(m.birthdayBonus)} points on your birthday.`
+    : label
+      ? 'Shops with birthday points give you a gift on the day.'
+      : 'Add it, and shops with birthday points give you a gift on the day.';
+  return (
+    <div className="mt-3 flex items-center justify-between gap-4 rounded-2xl bg-well px-5 py-4">
+      <div className="flex min-w-0 items-start gap-3">
+        <Cake className="mt-0.5 size-[18px] shrink-0 text-saffron-600" aria-hidden="true" />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold">{label ? `Your birthday, ${label}` : 'Your birthday'}</p>
+          <p className="text-sm text-slate">{gift}</p>
+        </div>
+      </div>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)} className="shrink-0 whitespace-nowrap">
+        {label ? 'Change' : 'Add birthday'}
+      </Button>
+      <Modal open={open} onClose={() => setOpen(false)} title={label ? 'Change your birthday' : 'Add your birthday'} description="Every shop you belong to uses the same birthday.">
+        <BirthdayEditor
+          initial={profile?.birthday}
+          onCancel={() => setOpen(false)}
+          onSaved={() => {
+            setOpen(false);
+            onChanged();
+          }}
+        />
+      </Modal>
     </div>
   );
 }
@@ -431,13 +536,16 @@ function Coupon({ reward, balance, onRedeem }) {
 
 function Activity({ m }) {
   const [all, setAll] = useState(false);
+  // Name the branch only when the shop's history has more than one
+  const severalBranches = new Set(m.transactions.map((t) => t.branchId?.name).filter(Boolean)).size > 1;
   const items = useMemo(
     () =>
       [
-        ...m.transactions.map((t) => ({ id: t._id, at: t.createdAt, kind: 'earn', title: `Spent ${rupees(t.purchaseAmountCents)}`, points: t.pointsEarned })),
+        ...m.transactions.map((t) => ({ id: t._id, at: t.createdAt, kind: 'earn', title: `Spent ${rupees(t.purchaseAmountCents)}${severalBranches && t.branchId?.name ? ` at ${t.branchId.name}` : ''}`, points: t.pointsEarned })),
+        ...(m.bonuses || []).map((b) => ({ id: b._id, at: b.createdAt, kind: 'bonus', bonus: b.kind, title: bonusTitle(b), points: b.points })),
         ...m.redemptions.map((r) => ({ id: r._id, at: r.createdAt, kind: 'spend', title: r.rewardName, points: r.pointsUsed, code: r.code, collected: r.collectedAt, source: r.source })),
       ].sort((a, b) => new Date(b.at) - new Date(a.at)),
-    [m]
+    [m, severalBranches]
   );
   if (!items.length) {
     return <Empty icon={ArrowDownLeft} title="Nothing here yet" text="Your purchases and rewards show up here as they happen." />;
@@ -457,8 +565,14 @@ function Activity({ m }) {
           <ul className="-mx-3">
             {g.items.map((it) => (
               <li key={it.id} className="row-hover flex items-center gap-3 rounded-xl px-3 py-2.5">
-                <span className={cx('grid size-9 shrink-0 place-items-center rounded-full', it.kind === 'earn' ? 'bg-saffron-100 text-saffron-600' : 'bg-forest-50 text-brand')}>
-                  {it.kind === 'earn' ? <ArrowDownLeft className="size-4" aria-hidden="true" /> : <Gift className="size-4" aria-hidden="true" />}
+                <span className={cx('grid size-9 shrink-0 place-items-center rounded-full', it.kind === 'spend' ? 'bg-forest-50 text-brand' : 'bg-saffron-100 text-saffron-600')}>
+                  {it.kind === 'earn' ? (
+                    <ArrowDownLeft className="size-4" aria-hidden="true" />
+                  ) : it.kind === 'bonus' ? (
+                    it.bonus === 'birthday' ? <Cake className="size-4" aria-hidden="true" /> : <UsersRound className="size-4" aria-hidden="true" />
+                  ) : (
+                    <Gift className="size-4" aria-hidden="true" />
+                  )}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{it.title}</p>
@@ -468,8 +582,8 @@ function Activity({ m }) {
                     {it.kind === 'spend' && (it.collected ? <span>Collected</span> : it.source === 'portal' && <Badge tone="gold" className="py-0">Waiting</Badge>)}
                   </p>
                 </div>
-                <span className={cx('shrink-0 text-sm font-semibold tabular', it.kind === 'earn' ? 'points' : 'text-slate')}>
-                  {it.kind === 'earn' ? '+' : '−'}
+                <span className={cx('shrink-0 text-sm font-semibold tabular', it.kind === 'spend' ? 'text-slate' : 'points')}>
+                  {it.kind === 'spend' ? '−' : '+'}
                   {num(it.points)}
                 </span>
               </li>

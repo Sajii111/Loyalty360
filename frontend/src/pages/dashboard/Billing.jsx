@@ -11,6 +11,9 @@ const features = [
   ['Customers', '50', '1,000'],
   ['Points and rewards', true, true],
   ['WhatsApp messages', false, true],
+  ['Branches', '1', '3'],
+  ['Birthday points', false, true],
+  ['Referral programme', false, true],
   ['Analytics', 'Basic', 'Advanced'],
 ];
 

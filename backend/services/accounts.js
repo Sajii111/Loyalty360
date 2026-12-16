@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { Business, Customer, LoyaltyAccount, Notification, Payment, Redemption, Reward, Subscription, Transaction, User } = require('../models');
+const { Branch, Business, Customer, LoyaltyAccount, Notification, Payment, PointBonus, Redemption, Reward, Subscription, Transaction, User } = require('../models');
 const { AppError } = require('../middleware/errors');
 const { revokeSubscription } = require('./polar');
 
@@ -49,6 +49,7 @@ async function anonymiseCustomer(customerId) {
     customer.name = 'Deleted customer';
     customer.phone = `deleted:${customer._id}`;
     customer.email = null;
+    customer.birthday = null;
     customer.deletedAt = new Date();
     await customer.save({ session });
     summary = { memberships: memberships.deletedCount, logins: logins.deletedCount };
@@ -79,7 +80,7 @@ async function deleteBusiness(businessId) {
 
   const deleted = {};
   await mongoose.connection.transaction(async (session) => {
-    const models = { logins: User, memberships: LoyaltyAccount, rewards: Reward, purchases: Transaction, redemptions: Redemption, messages: Notification, payments: Payment, subscriptions: Subscription };
+    const models = { logins: User, memberships: LoyaltyAccount, rewards: Reward, purchases: Transaction, redemptions: Redemption, bonuses: PointBonus, branches: Branch, messages: Notification, payments: Payment, subscriptions: Subscription };
     for (const [label, Model] of Object.entries(models)) {
       const r = await Model.deleteMany({ businessId }, { session });
       deleted[label] = r.deletedCount;
@@ -106,7 +107,7 @@ async function removeMember(businessId, customerId) {
     if (!otherShops && !login) {
       const customer = await Customer.findById(customerId).session(session);
       if (customer && !customer.deletedAt) {
-        customer.set({ name: 'Deleted customer', phone: `deleted:${customer._id}`, email: null, deletedAt: new Date() });
+        customer.set({ name: 'Deleted customer', phone: `deleted:${customer._id}`, email: null, birthday: null, deletedAt: new Date() });
         await customer.save({ session });
         anonymised = true;
       }

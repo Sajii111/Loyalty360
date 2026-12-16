@@ -15,6 +15,8 @@ const redemptionSchema = new Schema(
     // When the reward was handed over. Counter redemptions are collected at once; portal ones when staff confirm the code
     collectedAt: { type: Date, default: null },
     collectedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    // Branch where the reward was handed over (counter: at once; phone: when staff confirm the code)
+    branchId: { type: Schema.Types.ObjectId, ref: 'Branch', default: null },
   },
   { timestamps: true, collection: 'redemptions' }
 );
@@ -24,5 +26,6 @@ redemptionSchema.index({ businessId: 1, createdAt: -1 });
 redemptionSchema.index({ businessId: 1, rewardId: 1 });
 redemptionSchema.index({ businessId: 1, code: 1 }, { unique: true, partialFilterExpression: { code: { $type: 'string' } } });
 redemptionSchema.index({ businessId: 1, source: 1, collectedAt: 1 });
+redemptionSchema.index({ businessId: 1, branchId: 1, createdAt: -1 });
 
 module.exports = model('Redemption', redemptionSchema);

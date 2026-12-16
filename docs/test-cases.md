@@ -27,5 +27,23 @@ Manual: Postman collection `docs/Loyalty360.postman_collection.json` + the web a
 | 20 | QR card: malformed / injected code | `GET /customers/card/not-a-code` | 400 `BAD_CARD_CODE`, no database search | unit + integration | ☐ |
 | 21 | QR card: lost card | Wallet → Member card → New code → scan the old QR | Old code 404, new code works, points unchanged | manual | ☐ |
 | 22 | USB scanner / typed code | Type `L360:<code>` or `K7QM-2XRP` + Enter in the search box | Member selected | manual | ☐ |
+| 23 | Branches: plan limit | Free shop → Settings → Branches → Add a branch | 403 "Your plan allows 1 open branch" | integration | ☐ |
+| 24 | Branches: cashier's branch from the login | Kandy cashier records a sale while sending `branchId` of Main branch | Sale saved at Kandy | unit + integration | ☐ |
+| 25 | Branches: tenant isolation | Royal owner sends ABC's `branchId` (sale or `?branch=` report) | 404 | unit + integration | ☐ |
+| 26 | Branches: shared points | Earn at Main branch, redeem at Kandy | One balance; each record shows its branch | manual | ☐ |
+| 27 | Branches: compare and filter | Overview → All branches / one branch | Per-branch sales, purchases, average bill, points | integration + manual | ☐ |
+| 28 | Branches: history kept | Delete a branch with sales; switch off a branch with cashiers | 409 `BRANCH_HAS_HISTORY` / `BRANCH_HAS_CASHIERS` | integration | ☐ |
+| 29 | Birthday: Free shop | Free owner switches birthday points on | 403 `PREMIUM_REQUIRED` | integration | ☐ |
+| 30 | Birthday: bonus once a year | Member's birthday = today → Run birthday check now → run again | First run +50 points and greeting; second run "already rewarded", balance unchanged | unit + integration + manual | ☐ |
+| 31 | Birthday: points, not sales | After the bonus, Overview | Points issued +50 ("from birthdays"), sales unchanged | integration | ☐ |
+| 32 | Birthday: date checks | Birthday 30 February; server at 11:59 p.m. and 12:01 a.m. Sri Lanka time; 29 Feb in 2027 | 400; dates in Colombo time; celebrated 28 Feb | unit | ☐ |
+| 33 | Birthday: consent | Member opted out of messages | Gets the points, message `skipped` | manual | ☐ |
+| 34 | Birthday: scheduler secret | `GET /api/cron/birthdays` without the secret | 401 | integration | ☐ |
+| 35 | Referral: friend joins with a code | Settings → Referral programme on → Add customer with Nimali's code | New member gets 25 welcome points; Nimali gets nothing yet | integration + manual | ☐ |
+| 36 | Referral: paid on first purchase, once | Record the friend's first purchase, then a second | Nimali +50 once, message sent; second purchase pays nothing | unit + integration | ☐ |
+| 37 | Referral: another shop's code | Royal signs up someone with an ABC code | 404 `REFERRAL_NOT_FOUND` | integration | ☐ |
+| 38 | Referral: own code / limit | Use a member's own code; use a code past "friends per member" | 400 `SELF_REFERRAL`; 409 `REFERRAL_LIMIT` | unit + integration | ☐ |
+| 39 | Referral: malformed or injected code | `referralCode: {"$gt": ""}` or `ABC` | 400 `BAD_REFERRAL_CODE`, no database search | unit | ☐ |
+| 40 | Referral: wallet | Customer wallet → Invite friends | Code, Copy code, Share on WhatsApp, friends joined and points earned | manual | ☐ |
 
 Tick ☐ → ☑ and add a screenshot to `docs/screenshots/` for each manual test.

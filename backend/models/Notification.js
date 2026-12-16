@@ -4,7 +4,7 @@ const notificationSchema = new Schema(
   {
     businessId: { type: Schema.Types.ObjectId, ref: 'Business', required: true },
     customerId: { type: Schema.Types.ObjectId, ref: 'Customer', required: true },
-    eventType: { type: String, enum: ['welcome', 'purchase', 'redemption'], required: true },
+    eventType: { type: String, enum: ['welcome', 'purchase', 'redemption', 'birthday', 'referral'], required: true },
     relatedId: { type: String, required: true }, // account / transaction / redemption id
     channel: { type: String, enum: ['whatsapp', 'sms'], required: true },
     to: { type: String, required: true },

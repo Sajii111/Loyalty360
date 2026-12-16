@@ -216,6 +216,9 @@ const PLAN_ROWS = [
   ['Customer wallet on any phone', true, true],
   ['Sales and points overview', true, true],
   ['WhatsApp message after each visit', false, true],
+  ['Branches, with sales compared side by side', '1', 'Up to 3'],
+  ['Birthday points, given automatically', false, true],
+  ['Referral programme: friends join with a member’s code', false, true],
   ['Daily charts and most redeemed rewards', false, true],
 ];
 

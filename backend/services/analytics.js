@@ -19,11 +19,17 @@ async function salesTotals(businessId) {
   return row || { totalSalesCents: 0, purchaseCount: 0, averageSaleCents: 0 };
 }
 
-// Pipeline 2: points issued (transactions) vs redeemed (redemptions) using $unionWith
+// Pipeline 2: points issued (purchases + bonuses such as birthdays) vs redeemed, using $unionWith
 async function pointsTotals(businessId) {
   const [row] = await Transaction.aggregate([
     { $match: { businessId, status: 'Completed' } },
     { $project: { issued: '$pointsEarned', redeemed: { $literal: 0 } } },
+    {
+      $unionWith: {
+        coll: 'point_bonuses',
+        pipeline: [{ $match: { businessId } }, { $project: { issued: '$points', redeemed: { $literal: 0 } } }],
+      },
+    },
     {
       $unionWith: {
         coll: 'redemptions',

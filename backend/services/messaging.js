@@ -14,9 +14,14 @@ function getTwilio() {
 }
 
 const templates = {
-  welcome: ({ businessName }) => `Welcome to ${businessName} Rewards! Your membership is active.`,
+  welcome: ({ businessName, welcomePoints }) =>
+    `Welcome to ${businessName} Rewards! Your membership is active.${welcomePoints ? ` You got ${welcomePoints} bonus points for joining with a friend's code.` : ''}`,
   purchase: ({ points, balance }) => `Thank you! You earned ${points} points. Your balance is ${balance}.`,
   redemption: ({ rewardName, balance }) => `Your reward "${rewardName}" was redeemed. Remaining balance: ${balance} points.`,
+  referral: ({ businessName, friendName, points, balance }) =>
+    `Your friend${friendName ? ` ${String(friendName).split(' ')[0]}` : ''} made their first purchase at ${businessName}, so you earned ${points} referral points. Your balance is ${balance}.`,
+  birthday: ({ businessName, name, points, balance }) =>
+    `Happy birthday${name ? `, ${String(name).split(' ')[0]}` : ''}! ${businessName} added ${points} bonus points to your card. Your balance is ${balance}.`,
 };
 
 // Which channel the configured provider uses. Twilio sends WhatsApp, Notify.lk sends SMS.

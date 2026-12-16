@@ -5,6 +5,8 @@ import { useApi } from '../../lib/useApi';
 import { useAuth } from '../../lib/auth';
 import { dateTime } from '../../lib/format';
 import { Avatar, Button, ConfirmDelete, Empty, ErrorNote, Field, Input, Modal, PageHeader, Points, RowMenu, Section, Skeleton, Table, cx, useToast } from '../../components/ui';
+import BranchPicker from '../../components/BranchPicker';
+import { getWorkingBranch } from '../../lib/branch';
 
 export default function Rewards() {
   const { user } = useAuth();
@@ -241,7 +243,7 @@ function RedeemModal({ reward, onClose, onDone }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await api('/redemptions', { method: 'POST', body: { customerId: picked._id, rewardId: reward._id, requestId: requestId.current } });
+      const res = await api('/redemptions', { method: 'POST', body: { customerId: picked._id, rewardId: reward._id, requestId: requestId.current, branchId: getWorkingBranch() } });
       requestId.current = newRequestId();
       toast(res.duplicate ? 'Already redeemed, no extra points taken' : `${reward.name} redeemed. ${picked.name} has ${res.balance} points left.`);
       close();
@@ -252,6 +254,7 @@ function RedeemModal({ reward, onClose, onDone }) {
   const short = picked && picked.availablePoints < reward?.requiredPoints;
   return (
     <Modal open={Boolean(reward)} onClose={close} title={`Redeem ${reward?.name || ''}`}>
+      <BranchPicker className="mb-4" />
       <Field label="Customer">
         <Input type="search" name="redeem-customer" autoComplete="off" placeholder="Search name or phone…" value={search} onChange={(e) => setSearch(e.target.value)} />
       </Field>

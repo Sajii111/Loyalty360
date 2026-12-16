@@ -11,6 +11,8 @@ const transactionSchema = new Schema(
     requestId: { type: String, required: true },
     status: { type: String, enum: ['Completed'], default: 'Completed' },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    // Where the sale happened. Taken from the cashier's own account, never from the request.
+    branchId: { type: Schema.Types.ObjectId, ref: 'Branch', default: null },
   },
   { timestamps: true, collection: 'transactions' }
 );
@@ -18,5 +20,6 @@ const transactionSchema = new Schema(
 transactionSchema.index({ businessId: 1, createdAt: -1 }); // transaction lookup index
 transactionSchema.index({ businessId: 1, requestId: 1 }, { unique: true }); // duplicate guard
 transactionSchema.index({ businessId: 1, customerId: 1, createdAt: -1 });
+transactionSchema.index({ businessId: 1, branchId: 1, createdAt: -1 }); // reports for one branch
 
 module.exports = model('Transaction', transactionSchema);

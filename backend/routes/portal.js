@@ -1,5 +1,5 @@
 const express = require('express');
-const { Business, Customer, LoyaltyAccount, Reward, Transaction, Redemption, User } = require('../models');
+const { Business, Customer, LoyaltyAccount, PointBonus, Reward, Subscription, Transaction, Redemption, User } = require('../models');
 const { AppError } = require('../middleware/errors');
 const { redeemReward, requireObjectId } = require('../services/loyalty');
 const { notify } = require('../services/messaging');
@@ -7,6 +7,9 @@ const { anonymiseCustomer, requireTypedName } = require('../services/accounts');
 const { formatCode } = require('../services/codes');
 const { generateCardCode } = require('../services/cards');
 const { thresholdsOf, tierFor } = require('../services/tiers');
+const { isPremium } = require('../services/entitlement');
+const { validateBirthday } = require('../services/birthdays');
+const { referralInfo } = require('../services/referrals');
 
 const router = express.Router();
 
@@ -16,26 +19,55 @@ const withCode = (r) => ({ ...r.toObject(), code: formatCode(r.code) });
 router.get('/me', async (req, res) => {
   const customerId = req.user.customerId;
   const [customer, accounts] = await Promise.all([
-    Customer.findById(customerId).select('name phone email createdAt'),
-    LoyaltyAccount.find({ customerId }).populate('businessId', 'name category status loyaltyRules tiers'),
+    Customer.findById(customerId).select('name phone email birthday createdAt'),
+    LoyaltyAccount.find({ customerId }).populate('businessId', 'name category status loyaltyRules tiers birthdayCampaign referralProgramme'),
   ]);
+  // Which shops give a birthday bonus: campaign on AND Premium (checked here, not trusted from the shop's settings alone)
+  const subs = await Subscription.find({ businessId: { $in: accounts.map((a) => a.businessId?._id).filter(Boolean) } });
+  const premium = new Set(subs.filter(isPremium).map((s) => String(s.businessId)));
 
   const memberships = await Promise.all(
     accounts
       .filter((a) => a.businessId && a.businessId.status === 'active')
       .map(async (a) => {
         const businessId = a.businessId._id;
-        const [rewards, transactions, redemptions, visits] = await Promise.all([
+        const [rewards, transactions, redemptions, visits, bonuses] = await Promise.all([
           Reward.find({ businessId, status: 'active' }).sort({ requiredPoints: 1 }),
-          Transaction.find({ businessId, customerId }).sort({ createdAt: -1 }).limit(50),
-          Redemption.find({ businessId, customerId }).sort({ createdAt: -1 }).limit(50),
+          Transaction.find({ businessId, customerId }).sort({ createdAt: -1 }).limit(50).populate('branchId', 'name'),
+          Redemption.find({ businessId, customerId }).sort({ createdAt: -1 }).limit(50).populate('branchId', 'name'),
           Transaction.countDocuments({ businessId, customerId }),
+          PointBonus.find({ businessId, customerId }).sort({ createdAt: -1 }).limit(20).populate('relatedCustomerId', 'name'),
         ]);
         const thresholds = thresholdsOf(a.businessId);
-        return { business: a.businessId, account: a, tier: tierFor(a.totalEarned, thresholds), tiers: thresholds, rewards, transactions, redemptions: redemptions.map(withCode), visits };
+        const camp = a.businessId.birthdayCampaign;
+        const birthdayBonus = camp?.enabled && premium.has(String(businessId)) ? camp.bonusPoints : null;
+        // Referral programme: this member's code and friends, when the shop runs it (switched on AND Premium)
+        const prog = a.businessId.referralProgramme;
+        const live = prog?.enabled && premium.has(String(businessId));
+        const info = await referralInfo(a);
+        const referral = live || info.invitedBy || info.friends.joined
+          ? { ...info, live: Boolean(live), referrerPoints: prog?.referrerPoints || 0, friendPoints: prog?.friendPoints || 0, maxPerMember: prog?.maxPerMember || 0 }
+          : null;
+        // The shop's private settings and reports are not sent to customers
+        const business = { ...a.businessId.toObject(), birthdayCampaign: undefined, referralProgramme: undefined };
+        // Other members are named by first name only
+        const shown = bonuses.map((b) => ({ ...b.toObject(), relatedCustomerId: undefined, relatedName: b.relatedCustomerId ? String(b.relatedCustomerId.name || '').split(' ')[0] : null }));
+        if (referral?.invitedBy) referral.invitedBy = { ...referral.invitedBy, name: String(referral.invitedBy.name).split(' ')[0] };
+        return { business, account: a, tier: tierFor(a.totalEarned, thresholds), tiers: thresholds, rewards, transactions, redemptions: redemptions.map(withCode), visits, bonuses: shown, birthdayBonus, referral };
       })
   );
   res.json({ profile: customer && { ...customer.toObject(), loginEmail: req.user.email }, memberships });
+});
+
+// Customer adds or changes their birthday (day and month only). Body: { day, month } - or { day: null, month: null } to remove it.
+// Shops with a birthday campaign give bonus points once a year on that day.
+router.patch('/birthday', async (req, res) => {
+  const birthday = validateBirthday(req.body);
+  const customer = await Customer.findById(req.user.customerId);
+  if (!customer || customer.deletedAt) throw new AppError(404, 'Profile not found');
+  customer.birthday = birthday;
+  await customer.save();
+  res.json({ birthday: customer.birthday });
 });
 
 // Customer opt-out / opt-in for WhatsApp messages from one business

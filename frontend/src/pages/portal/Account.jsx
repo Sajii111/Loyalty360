@@ -8,6 +8,7 @@ import { date, num } from '../../lib/format';
 import { Button, ConfirmDelete, ErrorNote, Field, Input, Skeleton, useToast } from '../../components/ui';
 import { PasswordForm, SettingsRow } from '../../components/settings';
 import { PortalSheet } from './PortalShell';
+import BirthdayEditor from '../../components/BirthdayEditor';
 
 // The customer's own details: edit them, change the password, or delete the account
 export default function Account() {
@@ -32,6 +33,9 @@ export default function Account() {
           ) : (
             <div className="divide-y divide-line">
               <Profile profile={profile} onSaved={reload} />
+              <SettingsRow id="birthday" title="Birthday" text="Shops with birthday points give you bonus points on the day, once a year. Day and month only.">
+                <BirthdayEditor key={JSON.stringify(profile.birthday || null)} initial={profile.birthday} onSaved={reload} />
+              </SettingsRow>
               <SettingsRow id="password" title="Password" text="The password you sign in with. At least 8 characters.">
                 <PasswordForm bare />
               </SettingsRow>

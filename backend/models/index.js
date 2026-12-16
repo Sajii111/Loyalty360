@@ -10,4 +10,6 @@ module.exports = {
   Payment: require('./Payment'),
   Notification: require('./Notification'),
   WebhookEvent: require('./WebhookEvent'),
+  Branch: require('./Branch'),
+  PointBonus: require('./PointBonus'),
 };

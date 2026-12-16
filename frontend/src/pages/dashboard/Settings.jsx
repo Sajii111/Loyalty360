@@ -1,6 +1,6 @@
 import { startTransition, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Trash2, UserMinus, UserPlus } from 'lucide-react';
+import { ArrowRightLeft, MapPin, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useApi } from '../../lib/useApi';
@@ -8,24 +8,37 @@ import { ago, num, previewPoints } from '../../lib/format';
 import { PasswordForm, SettingsRow } from '../../components/settings';
 import { TIER_METAL } from '../../components/tiers';
 import { DEFAULT_TIERS } from '../../lib/tiers';
-import { Avatar, Badge, Button, ConfirmDelete, ErrorNote, Field, Input, PageHeader, RowMenu, Skeleton, inputClass, cx, useToast } from '../../components/ui';
+import { Avatar, Badge, Button, ConfirmDelete, ErrorNote, Field, Input, Modal, PageHeader, RowMenu, Select, Skeleton, inputClass, cx, useToast } from '../../components/ui';
+import BranchSettings from '../../components/BranchSettings';
+import BirthdaySettings from '../../components/BirthdaySettings';
+import ReferralSettings from '../../components/ReferralSettings';
 
 // Owners: the business, its points rule, the team, their own sign-in, and closing the business.
 // Cashiers: only their own sign-in.
 export default function Settings() {
   const { user, business } = useAuth();
   const owner = user.role === 'owner';
+  // Branches and Team share one list, so adding a branch shows up in the cashier form at once
+  const branches = useApi(owner ? '/branches' : null);
+  const staff = useApi(owner ? '/business' : null);
+  const reloadTeam = () => {
+    branches.reload();
+    staff.reload();
+  };
   return (
     <div className="max-w-[1040px]">
       <PageHeader
         title={owner ? 'Settings' : 'Your account'}
-        text={owner ? `How ${business.name} appears to customers, how points and tiers are earned, who works the counter, and your own sign-in.` : 'Your name, the email you sign in with, and your password.'}
+        text={owner ? `How ${business.name} appears to customers, how points and tiers are earned, your branches, who works the counter, and your own sign-in.` : 'Your name, the email you sign in with, and your password.'}
       />
       <div className="divide-y divide-line border-t border-line">
         {owner && <BusinessDetails />}
         {owner && <PointsRule />}
         {owner && <Tiers />}
-        {owner && <Team />}
+        {owner && <BirthdaySettings />}
+        {owner && <ReferralSettings />}
+        {owner && <BranchSettings branches={branches} onChanged={reloadTeam} />}
+        {owner && <Team staff={staff} branches={branches} onChanged={reloadTeam} />}
         <YourAccount />
         {owner && <DeleteBusiness />}
       </div>
@@ -227,12 +240,14 @@ function Tiers() {
   );
 }
 
-function Team() {
+function Team({ staff, branches, onChanged }) {
   const { user } = useAuth();
   const toast = useToast();
-  const staff = useApi('/business');
   const [adding, setAdding] = useState(false);
-  const [cashier, setCashier] = useState({ name: '', email: '', password: '' });
+  const [cashier, setCashier] = useState({ name: '', email: '', password: '', branchId: '' });
+  const [moving, setMoving] = useState(null);
+  const open = (branches.data?.branches || []).filter((b) => b.status === 'active');
+  const several = (branches.data?.branches || []).length > 1;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [removing, setRemoving] = useState(null);
@@ -243,11 +258,13 @@ function Team() {
     setBusy(true);
     setError(null);
     try {
-      await api('/auth/staff', { method: 'POST', body: cashier });
-      toast(`${cashier.name} can now sign in as a cashier`);
-      setCashier({ name: '', email: '', password: '' });
+      const branchId = cashier.branchId || open[0]?._id;
+      await api('/auth/staff', { method: 'POST', body: { ...cashier, branchId } });
+      const at = open.find((b) => b._id === branchId);
+      toast(`${cashier.name} can now sign in as a cashier${at && open.length > 1 ? ` at ${at.name}` : ''}`);
+      setCashier({ name: '', email: '', password: '', branchId: '' });
       setAdding(false);
-      staff.reload();
+      onChanged();
     } catch (err) {
       setError(err);
     } finally {
@@ -257,7 +274,7 @@ function Team() {
 
   const members = staff.data?.staff;
   return (
-    <SettingsRow id="team" title="Team" text="Cashiers record purchases and hand over rewards. They cannot see billing or change settings.">
+    <SettingsRow id="team" title="Team" text="Cashiers record purchases and hand over rewards at their branch. They cannot see billing or change settings. You see every branch.">
       {!members ? (
         <div className="space-y-3">
           {[1, 2].map((i) => <Skeleton key={i} className="h-12" />)}
@@ -276,12 +293,25 @@ function Team() {
                   {m.email}
                   <span className="max-sm:hidden"> · {m.lastLoginAt ? `signed in ${ago(m.lastLoginAt)}` : 'has not signed in yet'}</span>
                 </p>
+                {several && m.role === 'cashier' && m.branchId && (
+                  <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-brand">
+                    <MapPin className="size-3" aria-hidden="true" />
+                    {m.branchId.name}
+                    {m.branchId.status !== 'active' && <span className="text-rose"> (switched off: move them)</span>}
+                  </p>
+                )}
               </div>
               <Badge tone={m.role === 'owner' ? 'dark' : 'blue'} className="capitalize">
                 {m.role}
               </Badge>
               {m.role === 'cashier' ? (
-                <RowMenu label={`Actions for ${m.name}`} items={[{ label: 'Remove from team', icon: UserMinus, tone: 'danger', onClick: () => setRemoving(m) }]} />
+                <RowMenu
+                  label={`Actions for ${m.name}`}
+                  items={[
+                    open.length > 1 || (m.branchId && m.branchId.status !== 'active') ? { label: 'Move to another branch', icon: ArrowRightLeft, onClick: () => setMoving(m) } : null,
+                    { label: 'Remove from team', icon: UserMinus, tone: 'danger', onClick: () => setRemoving(m) },
+                  ]}
+                />
               ) : (
                 <span className="size-9 shrink-0 pointer-coarse:size-11" aria-hidden="true" />
               )}
@@ -302,9 +332,22 @@ function Team() {
               <Input name="cashier-email" type="email" autoComplete="off" spellCheck={false} required value={cashier.email} onChange={set('email')} />
             </Field>
           </div>
-          <Field label="Temporary password" hint="At least 8 characters. They can change it under Your account.">
-            <Input name="cashier-password" type="password" autoComplete="new-password" minLength={8} required value={cashier.password} onChange={set('password')} />
-          </Field>
+          <div className={cx('grid gap-4', open.length > 1 && 'sm:grid-cols-2')}>
+            <Field label="Temporary password" hint="At least 8 characters. They can change it under Your account.">
+              <Input name="cashier-password" type="password" autoComplete="new-password" minLength={8} required value={cashier.password} onChange={set('password')} />
+            </Field>
+            {open.length > 1 && (
+              <Field label="Branch" hint="Their sales are recorded here.">
+                <Select name="cashier-branch" value={cashier.branchId || open[0]._id} onChange={set('branchId')}>
+                  {open.map((b) => (
+                    <option key={b._id} value={b._id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+          </div>
           <ErrorNote error={error} />
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={() => { setAdding(false); setError(null); }} disabled={busy}>
@@ -333,10 +376,63 @@ function Team() {
           await api(`/business/staff/${removing._id}`, { method: 'DELETE', body: { confirmName } });
           toast(`${removing.name} was removed from the team`);
           setRemoving(null);
-          staff.reload();
+          onChanged();
         }}
       />
+      <MoveCashier member={moving} branches={open} onClose={() => setMoving(null)} onMoved={() => { setMoving(null); onChanged(); }} />
     </SettingsRow>
+  );
+}
+
+function MoveCashier({ member, branches, onClose, onMoved }) {
+  const toast = useToast();
+  const [branchId, setBranchId] = useState('');
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [shownFor, setShownFor] = useState(null);
+  if (member && shownFor !== member) {
+    setShownFor(member);
+    setBranchId((branches.find((b) => b._id !== member.branchId?._id) || branches[0])?._id || '');
+    setError(null);
+  }
+  const move = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api(`/business/staff/${member._id}/branch`, { method: 'PATCH', body: { branchId } });
+      toast(`${member.name} now works at ${res.branch.name}`);
+      onMoved();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open={Boolean(member)} onClose={onClose} title={member ? `Move ${member.name}` : ''} description="Their next sale is recorded at the new branch. Sales they already recorded stay where they happened.">
+      <form onSubmit={move} className="space-y-4">
+        <Field label="Branch">
+          <Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+            {branches.map((b) => (
+              <option key={b._id} value={b._id}>
+                {b.name}
+                {b._id === member?.branchId?._id ? ' (now)' : ''}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <ErrorNote error={error} />
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" icon={ArrowRightLeft} loading={busy} disabled={!branchId || branchId === member?.branchId?._id}>
+            Move cashier
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
