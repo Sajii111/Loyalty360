@@ -32,7 +32,7 @@ export default function Messages() {
     <>
       <PageHeader
         title="Messages"
-        text="WhatsApp updates sent to customers, with the delivery status the provider reports."
+        text="SMS updates sent to customers, with the delivery status the provider reports."
         action={<Button variant="outline" icon={RefreshCw} onClick={reload} loading={loading}>Refresh</Button>}
       />
       <ErrorNote error={error} />
@@ -57,7 +57,7 @@ export default function Messages() {
         <div className="space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-12" />)}</div>
       ) : (
         <Table
-          caption="WhatsApp messages"
+          caption="SMS messages"
           rows={rows}
           empty={<Empty icon={MessageCircle} title={list?.length ? 'No messages with this status' : 'No messages yet'} text={list?.length ? 'Pick another status above.' : 'Messages are sent when a customer joins, earns points or redeems a reward (Premium plan, with consent).'} />}
           columns={[

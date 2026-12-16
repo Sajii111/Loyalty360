@@ -10,7 +10,7 @@ import { Badge, Button, ErrorNote, Field, Modal, PageHeader, Section, Select, Ta
 const features = [
   ['Customers', '50', '1,000'],
   ['Points and rewards', true, true],
-  ['WhatsApp messages', false, true],
+  ['SMS messages', false, true],
   ['Branches', '1', '3'],
   ['Birthday points', false, true],
   ['Referral programme', false, true],
@@ -237,7 +237,7 @@ function CancelPremium({ open, onClose, periodEnd, onSent }) {
     <Modal open={open} onClose={busy ? () => {} : onClose} title="Cancel Premium?" description={`Premium stays on until ${until}. You can keep it any time before then.`} tone="danger">
       <form onSubmit={submit} className="space-y-4">
         <ul className="space-y-1.5 text-sm text-slate">
-          {[`After ${until}, your shop moves to the Free plan.`, 'WhatsApp messages to customers stop, and analytics go back to the basic view.', 'Customers keep their points and rewards. Nothing is deleted.'].map((t) => (
+          {[`After ${until}, your shop moves to the Free plan.`, 'Text messages to customers stop, and analytics go back to the basic view.', 'Customers keep their points and rewards. Nothing is deleted.'].map((t) => (
             <li key={t} className="flex gap-2">
               <span className="mt-2 size-1 shrink-0 rounded-full bg-slate/60" aria-hidden="true" />
               {t}

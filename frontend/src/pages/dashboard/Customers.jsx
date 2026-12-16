@@ -45,7 +45,7 @@ export default function Customers() {
         <dl className="mb-10 flex flex-wrap gap-x-10 gap-y-4 border-y border-line py-5" aria-label="Members at a glance">
           {[
             { label: 'members', value: num(all.length) },
-            { label: 'get WhatsApp updates', value: num(on) },
+            { label: 'get SMS updates', value: num(on) },
             { label: 'unspent points', value: num(all.reduce((a, c) => a + (c.availablePoints || 0), 0)), gold: true },
             { label: 'joined in the last 30 days', value: num(all.filter((c) => Date.now() - new Date(c.joinedAt) < 30 * 864e5).length) },
           ].map((f) => (
@@ -94,7 +94,7 @@ export default function Customers() {
             ) },
             { key: 'phone', label: 'Phone', className: 'max-md:hidden', render: (c) => <span className="tabular text-slate">{c.phone}</span> },
             { key: 'tier', label: 'Tier', className: 'max-sm:hidden', render: (c) => <TierBadge tier={c.tier} size="sm" /> },
-            { key: 'consent', label: 'WhatsApp', className: 'max-md:hidden', render: (c) => (c.consent?.whatsapp ? <Badge tone="green">Opted in</Badge> : <Badge tone="gray">Off</Badge>) },
+            { key: 'consent', label: 'SMS', className: 'max-md:hidden', render: (c) => (c.consent?.whatsapp ? <Badge tone="green">Opted in</Badge> : <Badge tone="gray">Off</Badge>) },
             { key: 'joined', label: 'Joined', className: 'max-xl:hidden', render: (c) => <span className="text-slate">{date(c.joinedAt)}</span> },
             { key: 'points', label: 'Balance', align: 'right', render: (c) => <Points value={c.availablePoints} /> },
             {
@@ -279,7 +279,7 @@ function AddCustomer({ open, onClose, onAdded }) {
         {referrals && <ReferralCodeField value={form.referralCode} onChange={(referralCode) => setForm((f) => ({ ...f, referralCode }))} />}
         <label className="flex items-start gap-3 rounded-xl bg-canvas p-3 text-sm">
           <input type="checkbox" className="mt-0.5 size-4 accent-forest-700" checked={form.consentWhatsapp} onChange={set('consentWhatsapp')} />
-          <span>Customer agreed to receive points updates on WhatsApp. They can opt out any time.</span>
+          <span>Customer agreed to receive points updates by SMS. They can opt out any time.</span>
         </label>
         <BranchPicker />
         <ErrorNote error={error} />
@@ -355,7 +355,7 @@ function MemberDetails({ id, onClose, onEdit, onRemove }) {
   const toggleConsent = async () => {
     const next = !data.account.consent.whatsapp;
     await api(`/customers/${id}/consent`, { method: 'PATCH', body: { whatsapp: next } });
-    toast(next ? 'WhatsApp updates turned on' : 'Customer opted out of WhatsApp');
+    toast(next ? 'SMS updates turned on' : 'Customer opted out of SMS updates');
     reload();
   };
 
@@ -403,7 +403,7 @@ function MemberDetails({ id, onClose, onEdit, onRemove }) {
 
             <div className="mt-5 flex items-center justify-between gap-4 rounded-2xl bg-well px-4 py-3.5 text-sm">
               <span className="min-w-0">
-                <span className="block font-semibold">WhatsApp updates</span>
+                <span className="block font-semibold">SMS updates</span>
                 <span className="block truncate text-slate tabular">{data.customer.phone}{data.customer.email ? ` · ${data.customer.email}` : ''}</span>
                 <span className="mt-0.5 flex items-center gap-1 text-xs text-slate">
                   <Cake className="size-3.5" aria-hidden="true" />
@@ -420,7 +420,7 @@ function MemberDetails({ id, onClose, onEdit, onRemove }) {
                   </span>
                 )}
               </span>
-              <Switch checked={data.account.consent.whatsapp} onChange={toggleConsent} label={`WhatsApp updates for ${data.customer.name}`} />
+              <Switch checked={data.account.consent.whatsapp} onChange={toggleConsent} label={`SMS updates for ${data.customer.name}`} />
             </div>
 
             <div className="mt-7 flex gap-1 border-b border-line" role="tablist" aria-label="History">

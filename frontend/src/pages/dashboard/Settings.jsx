@@ -87,7 +87,7 @@ function BusinessDetails() {
   };
 
   return (
-    <SettingsRow id="business" title="Business" text="Customers see this name on their card, in their wallet and in WhatsApp messages.">
+    <SettingsRow id="business" title="Business" text="Customers see this name on their card, in their wallet and in text messages.">
       <form onSubmit={save}>
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <Field label="Business name">

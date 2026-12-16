@@ -274,7 +274,7 @@ function Upsell({ canUpgrade }) {
         See your sales and points day by day
       </h2>
       <ul className="relative mt-5 space-y-2.5 text-[15px] text-white/80">
-        {['Daily, monthly and hourly charts', 'The rewards your customers redeem most', 'A WhatsApp message after every visit', 'Birthday points and a referral programme', 'Up to 3 branches and 1,000 members'].map((t) => (
+        {['Daily, monthly and hourly charts', 'The rewards your customers redeem most', 'A text message after every visit', 'Birthday points and a referral programme', 'Up to 3 branches and 1,000 members'].map((t) => (
           <li key={t} className="flex items-center gap-2.5">
             <Check className="size-4 shrink-0 text-saffron-500" aria-hidden="true" />
             {t}

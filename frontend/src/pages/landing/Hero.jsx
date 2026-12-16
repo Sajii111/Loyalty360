@@ -231,7 +231,7 @@ export default function Hero() {
             id="hero-title"
             className="hero-title relative font-hero max-lg:text-center text-[clamp(56px,min(17vw,10.6svh),176px)] lg:text-[clamp(60px,min(10.6vw,17svh),164px)] leading-[0.86] text-ink dark:text-white"
           >
-            {/* Line 1 starts exactly where "that bring" does (past the slot), with the WhatsApp switch after it */}
+            {/* Line 1 starts exactly where "that bring" does (past the slot), with the SMS switch after it */}
             <span className="block whitespace-nowrap lg:pl-[calc(6%+2.85em)]">
               <span className="line-part -mb-[0.1em] inline-block overflow-hidden pb-[0.14em] align-top">
                 <span className="line-in inline-block">Rewards</span>
@@ -260,7 +260,7 @@ export default function Hero() {
             </span>
           </h1>
 
-          {/* The props: the WhatsApp switch, the pointer, a reward, a code, a point, a message */}
+          {/* The props: the SMS switch, the pointer, a reward, a code, a point, a message */}
           <div className="pointer-events-none absolute inset-0 z-[35] hidden xl:block" aria-hidden="true">
             {PROPS.map((p, i) => (
               <div key={i} className={`obj-drift absolute ${p.pos}`} data-dx={p.dx} data-dy={p.dy}>

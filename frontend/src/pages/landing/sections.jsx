@@ -50,7 +50,7 @@ export function HowItWorks() {
             Earned at the till, kept on their phone
           </Heading>
           <p data-pop className="mt-6 max-w-[52ch] text-pretty text-lg text-slate dark:text-white/65">
-            A purchase gives points. Points unlock a reward. A WhatsApp says so. The customer redeems with a code, and the counter hands it over once.
+            A purchase gives points. Points unlock a reward. A text message says so. The customer redeems with a code, and the counter hands it over once.
           </p>
         </div>
 
@@ -215,7 +215,7 @@ const PLAN_ROWS = [
   ['Points, tiers, rewards and redeem codes', true, true],
   ['Customer wallet on any phone', true, true],
   ['Sales and points overview', true, true],
-  ['WhatsApp message after each visit', false, true],
+  ['Text message after each visit', false, true],
   ['Branches, with sales compared side by side', '1', 'Up to 3'],
   ['Birthday points, given automatically', false, true],
   ['Referral programme: friends join with a member’s code', false, true],
@@ -234,7 +234,7 @@ export function Pricing() {
             Start free. Upgrade when it pays.
           </Heading>
           <p data-pop className="mt-6 max-w-[48ch] text-lg text-white/65">
-            Your first 50 customers cost nothing. Premium adds WhatsApp and the daily numbers; cancel any time and it stays until the paid month ends.
+            Your first 50 customers cost nothing. Premium adds SMS updates and the daily numbers; cancel any time and it stays until the paid month ends.
           </p>
         </div>
         <div className="mt-14 grid gap-5 md:grid-cols-2">

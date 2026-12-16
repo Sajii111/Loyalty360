@@ -4,7 +4,7 @@ import { tierSkins } from '../../components/LoyaltyCard';
 import { cx } from '../../components/ui';
 
 /* The landing page's props, drawn in CSS: glossy objects with light from the top left, and small
-   pieces of the real product (a purchase, a reward, a WhatsApp, a member card) to float around. */
+   pieces of the real product (a purchase, a reward, a text message, a member card) to float around. */
 
 // A member card face without the 3D tilt machinery, light enough to animate several at once
 export function CardFace({ tier = 'gold', business = 'ABC Supermarket', member = 'Nimali Perera', points = 1240, className, style }) {
@@ -33,7 +33,7 @@ export function CardFace({ tier = 'gold', business = 'ABC Supermarket', member =
   );
 }
 
-// The green switch from the app ("WhatsApp updates: on"), as a glossy object
+// The green switch from the app ("SMS updates: on"), as a glossy object
 export function GlossToggle({ className }) {
   return (
     <div className={cx('gloss-toggle relative h-[78px] w-[150px] rounded-full', className)} aria-hidden="true">
@@ -56,7 +56,7 @@ export function GlossCoin({ className }) {
   );
 }
 
-// A glossy app tile with an icon: dark forest, WhatsApp green, or frosted glass
+// A glossy app tile with an icon: dark forest, message green, or frosted glass
 export function GlossTile({ kind = 'forest', icon: Icon = Gift, className, children }) {
   const skins = {
     forest: 'bg-[linear-gradient(145deg,#1F6A5F_0%,#0B3B36_50%,#06231F_100%)] text-saffron-500 shadow-[inset_0_2px_1px_rgba(255,255,255,.35),inset_0_-8px_16px_rgba(0,0,0,.4),0_30px_44px_-18px_rgba(6,35,31,.6),0_8px_14px_-6px_rgba(6,35,31,.35)]',
@@ -129,12 +129,12 @@ export function WhatsAppPiece({ className }) {
   return (
     <div className={cx(sheet, 'w-[270px] p-3.5', className)}>
       <div className="flex items-center gap-2.5">
-        <span className="grid size-8 place-items-center rounded-full bg-[#25D366] text-white">
+        <span className="grid size-8 place-items-center rounded-full bg-[#23A26D] text-white">
           <MessageCircle className="size-4" />
         </span>
         <div className="min-w-0">
           <p className="text-xs font-semibold">ABC Supermarket</p>
-          <p className="text-[11px] text-slate">WhatsApp · now</p>
+          <p className="text-[11px] text-slate">Messages · now</p>
         </div>
       </div>
       <p className="mt-2.5 rounded-xl rounded-tl-sm bg-[#E7F8EC] px-3 py-2 text-[13px] leading-snug text-[#0F3D22] dark:bg-[#123A24] dark:text-[#CFF2DA]">You earned 50 points. A free coffee is ready for you 🎉</p>

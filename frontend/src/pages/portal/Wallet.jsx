@@ -302,7 +302,7 @@ function Membership({ m, profile, onChanged, onRedeem }) {
     setBusy(true);
     try {
       await api(`/portal/consent/${m.business._id}`, { method: 'PATCH', body: { whatsapp } });
-      toast(whatsapp ? `WhatsApp updates from ${m.business.name} are on` : `${m.business.name} will not send you WhatsApp messages`);
+      toast(whatsapp ? `SMS updates from ${m.business.name} are on` : `${m.business.name} will not send you text messages`);
       onChanged();
     } catch (err) {
       toast(err.message, 'error');
@@ -381,11 +381,11 @@ function Membership({ m, profile, onChanged, onRedeem }) {
             <div className="flex min-w-0 items-start gap-3">
               <MessageCircle className="mt-0.5 size-[18px] shrink-0 text-leaf" aria-hidden="true" />
               <div className="min-w-0">
-                <p className="text-sm font-semibold">WhatsApp updates</p>
+                <p className="text-sm font-semibold">SMS updates</p>
                 <p className="text-sm text-slate">A message when you earn points or redeem a reward. Nothing else.</p>
               </div>
             </div>
-            <Switch checked={m.account.consent.whatsapp} onChange={toggle} disabled={busy} label={`WhatsApp updates from ${m.business.name}`} />
+            <Switch checked={m.account.consent.whatsapp} onChange={toggle} disabled={busy} label={`SMS updates from ${m.business.name}`} />
           </div>
           <CardCodeRow m={m} onChanged={onChanged} />
           <BirthdayRow m={m} profile={profile} onChanged={onChanged} />
@@ -404,7 +404,7 @@ function bonusTitle(b) {
   return 'Bonus points';
 }
 
-// The member's own referral code at this shop, with Copy and Share on WhatsApp, and how their friends are doing
+// The member's own referral code at this shop, with Copy and Share by SMS, and how their friends are doing
 function ReferralRow({ m }) {
   const toast = useToast();
   const r = m.referral;
@@ -453,8 +453,8 @@ function ReferralRow({ m }) {
           <Button size="sm" variant="outline" icon={copied ? Check : Copy} onClick={copy}>
             {copied ? 'Copied' : 'Copy code'}
           </Button>
-          <Button size="sm" variant="outline" icon={Share2} as="a" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">
-            Share on WhatsApp
+          <Button size="sm" variant="outline" icon={Share2} as="a" href={`sms:?&body=${encodeURIComponent(text)}`}>
+            Share by SMS
           </Button>
         </div>
       )}

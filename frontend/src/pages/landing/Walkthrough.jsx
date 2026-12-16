@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
-import { Check, CheckCheck, Gift, PackageCheck, Search, Star, Ticket } from 'lucide-react';
+import { Check, Gift, MessageCircle, PackageCheck, Search, Star, Ticket } from 'lucide-react';
 import { cx } from '../../components/ui';
 import { scrollToY } from '../../lib/smoothScroll';
 
@@ -19,7 +19,7 @@ const SCENES = [
   { label: 'At the till', title: 'Ring up the bill', text: 'The cashier finds Nimali by her phone number and types the amount. No card to stamp, nothing to lose.' },
   { label: 'Points land', title: 'Points land at once', text: 'Rs. 5,000 at 1 point per Rs. 100 is 50 points. Her balance moves before the receipt prints.' },
   { label: 'Reward ready', title: 'A free coffee is ready', text: 'With 110 points she can have it. Her wallet shows the reward the moment she can afford it.' },
-  { label: 'WhatsApp', title: 'WhatsApp tells her', text: 'She said yes to updates, so a message arrives with the points and her new balance.' },
+  { label: 'SMS', title: 'A text tells her', text: 'She said yes to updates, so a message arrives with the points and her new balance.' },
   { label: 'Redeemed', title: 'She redeems on her phone', text: 'One tap gives her a six-character code. The cashier types it in and hands the coffee over.' },
 ];
 const START = 60;
@@ -110,14 +110,14 @@ function Phone({ step = 1 }) {
       <div className="relative h-full overflow-hidden rounded-[35px] bg-canvas">
         <div className="absolute left-1/2 top-2 z-20 h-6 w-24 -translate-x-1/2 rounded-full bg-[#0A1311]" />
 
-        {/* WhatsApp banner */}
+        {/* SMS banner */}
         <div className="phone-wa absolute inset-x-2.5 top-10 z-10 rounded-2xl bg-surface p-3 shadow-xl ring-1 ring-line" style={{ opacity: step === 4 ? 1 : 0, transform: step === 4 ? 'none' : 'translateY(-130%)' }}>
           <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[#1DAA61]">
-            <span className="grid size-4 place-items-center rounded-full bg-[#1DAA61] text-[8px] text-white">W</span> WhatsApp · ABC Supermarket
+            <span className="grid size-4 place-items-center rounded-full bg-[#1DAA61] text-white"><MessageCircle className="size-2.5" aria-hidden="true" /></span> Messages · ABC Supermarket
           </p>
           <p className="mt-1 text-[13px] leading-snug">You earned 50 points. Your balance is 110. A free coffee is waiting for you.</p>
           <p className="mt-1 flex items-center justify-end gap-1 text-[10px] text-slate">
-            7:42 PM <CheckCheck className="size-3 text-sky" aria-hidden="true" />
+            7:42 PM
           </p>
         </div>
 
@@ -321,7 +321,7 @@ export default function Walkthrough() {
           .to(q('.phone-ring'), { autoAlpha: 1, duration: 0.3, ease: 'power2.out' }, s2 + 0.8)
           .to(q('.phone-redeem'), { autoAlpha: 1, scale: 1, duration: 0.3, ease: 'power3.out' }, s2 + 0.85);
 
-        // 4. WhatsApp: a little closer to the top of the phone, the message slides down
+        // 4. SMS: a little closer to the top of the phone, the message slides down
         chapter(3);
         const s3 = at(3);
         tl.to(camera, { ...SHOTS.message, duration: 0.8 }, s3).to(q('.phone-wa'), { yPercent: 0, autoAlpha: 1, duration: 0.55, ease: 'power3.out' }, s3 + 0.35);

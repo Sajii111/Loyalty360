@@ -259,7 +259,7 @@ export default function Checkout() {
                 )}
                 {receipt.notification && (
                   <p className="mt-4 inline-flex items-center gap-2 text-sm text-slate">
-                    <MessageCircle className="size-4" /> WhatsApp <Badge status={receipt.notification.status} />
+                    <MessageCircle className="size-4" /> SMS <Badge status={receipt.notification.status} />
                   </p>
                 )}
                 <div className="mt-7 flex gap-2">

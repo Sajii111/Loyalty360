@@ -81,7 +81,7 @@ export default function AuthPage() {
           </div>
         </div>
         <ol className="grid max-w-md grid-cols-2 gap-x-8 border-t border-white/10 pt-5 text-sm text-white/65">
-          {['Points at the till', 'Rewards on the phone', 'WhatsApp after each visit', 'Sales by day, week and month'].map((f, i) => (
+          {['Points at the till', 'Rewards on the phone', 'A text message after each visit', 'Sales by day, week and month'].map((f, i) => (
             <li key={f} className="flex items-center justify-between py-1.5">
               {f}
               <span className="text-xs text-white/35 tabular">0{i + 1}</span>
