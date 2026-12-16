@@ -5,6 +5,7 @@ const { redeemReward, requireObjectId } = require('../services/loyalty');
 const { notify } = require('../services/messaging');
 const { anonymiseCustomer, requireTypedName } = require('../services/accounts');
 const { formatCode } = require('../services/codes');
+const { generateCardCode } = require('../services/cards');
 const { thresholdsOf, tierFor } = require('../services/tiers');
 
 const router = express.Router();
@@ -46,6 +47,26 @@ router.patch('/consent/:businessId', async (req, res) => {
   account.consent.optedOutAt = whatsapp ? null : new Date();
   await account.save();
   res.json({ account });
+});
+
+// Customer replaces their member card code for one shop (card shared or lost).
+// The old QR stops working at once: the counter only finds the new code.
+router.post('/card/:businessId/reset', async (req, res) => {
+  const businessId = requireObjectId(req.params.businessId, 'business id');
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const account = await LoyaltyAccount.findOneAndUpdate(
+        { customerId: req.user.customerId, businessId },
+        { $set: { cardCode: generateCardCode() } },
+        { returnDocument: 'after' }
+      );
+      if (!account) throw new AppError(404, 'Membership not found');
+      return res.json({ account });
+    } catch (err) {
+      if (err.code !== 11000) throw err; // duplicate code in this shop: try another
+    }
+  }
+  throw new AppError(500, 'Could not create a new card code. Try again.');
 });
 
 // Customer redeems a reward on their phone. Points come off at once; the code is shown at the counter,

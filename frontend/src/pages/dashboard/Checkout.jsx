@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, MessageCircle, Search, UserPlus } from 'lucide-react';
+import { Check, MessageCircle, QrCode, Search, UserPlus } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, newRequestId } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -9,6 +9,8 @@ import { num, previewPoints, rupees } from '../../lib/format';
 import { Avatar, Badge, Button, Empty, ErrorNote, PageHeader, Points, cx, inputClass, useToast } from '../../components/ui';
 import { TierBadge } from '../../components/tiers';
 import { TIER_NAMES } from '../../lib/tiers';
+import { looksScanned, normaliseCardCode } from '../../lib/cards';
+import ScanCardDialog from '../../components/ScanCard';
 
 const quick = [500, 1000, 2500, 5000];
 
@@ -26,6 +28,7 @@ export default function Checkout() {
   const amountRef = useRef(null);
   const calcRef = useRef(null);
   const [params, setParams] = useSearchParams();
+  const [scanning, setScanning] = useState(false);
 
   // Opened from the counter's search with ?customer=<id>: start with that customer picked
   useEffect(() => {
@@ -43,6 +46,22 @@ export default function Checkout() {
       live = false;
     };
   }, [params, setParams]);
+
+  // QR member card -> the member at THIS shop (the server never looks outside the cashier's shop)
+  const findByCard = async (code) => {
+    const { customer } = await api(`/customers/card/${encodeURIComponent(code)}`);
+    setSelected(customer);
+    setReceipt(null);
+    setSearch('');
+    toast(`Card scanned: ${customer.name}`);
+  };
+  // A USB scanner "types" the QR text into the search box, often followed by Enter
+  const tryCardFromSearch = (text) => {
+    const code = normaliseCardCode(text);
+    if (!code) return false;
+    findByCard(code).catch((err) => toast(err.message, 'error'));
+    return true;
+  };
 
   const rules = business.loyaltyRules;
   const points = useMemo(() => previewPoints(amount, rules), [amount, rules]);
@@ -83,11 +102,32 @@ export default function Checkout() {
         {/* Customer picker */}
         <section aria-labelledby="pick-title" className="min-w-0">
           <h2 id="pick-title" className="text-[17px] font-semibold">Customer</h2>
-          <label className="relative mt-3 block">
-            <span className="sr-only">Search customers</span>
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate" aria-hidden="true" />
-            <input type="search" name="customer-search" autoComplete="off" className={cx(inputClass, 'pl-10')} placeholder="Name or phone number…" value={search} onChange={(e) => setSearch(e.target.value)} />
-          </label>
+          <div className="mt-3 flex gap-2">
+            <label className="relative block min-w-0 flex-1">
+              <span className="sr-only">Search customers, or scan a member card</span>
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate" aria-hidden="true" />
+              <input
+                type="search"
+                name="customer-search"
+                autoComplete="off"
+                className={cx(inputClass, 'pl-10')}
+                placeholder="Name, phone or card code…"
+                value={search}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  // a scanned QR arrives as "L360:XXXXXXXX": look it up as soon as the code is complete
+                  if (looksScanned(v) && tryCardFromSearch(v)) return;
+                  setSearch(v);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && tryCardFromSearch(search)) e.preventDefault();
+                }}
+              />
+            </label>
+            <Button variant="outline" icon={QrCode} onClick={() => setScanning(true)} aria-label="Scan a member card with the camera">
+              <span className="max-sm:hidden">Scan card</span>
+            </Button>
+          </div>
           <ul className="-mx-3 mt-3 max-h-[min(520px,60vh)] overflow-y-auto overscroll-contain px-0.5 py-1" data-lenis-prevent>
             {data?.customers.map((c) => (
               <li key={c._id}>
@@ -224,6 +264,7 @@ export default function Checkout() {
           </AnimatePresence>
         </section>
       </div>
+      <ScanCardDialog open={scanning} onClose={() => setScanning(false)} onCode={findByCard} />
     </>
   );
 }

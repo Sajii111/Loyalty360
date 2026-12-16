@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowDownLeft, Check, Copy, Gift, MessageCircle, RotateCw, Store, Ticket } from 'lucide-react';
+import { ArrowDownLeft, Check, Copy, Gift, MessageCircle, QrCode, RefreshCw, RotateCw, Store, Ticket } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { api, newRequestId } from '../../lib/api';
 import { scrollToElement } from '../../lib/smoothScroll';
 import { useApi } from '../../lib/useApi';
@@ -12,12 +13,12 @@ import { Badge, Button, Empty, ErrorNote, Modal, Points, Skeleton, Switch, cx, u
 import { PortalSheet } from './PortalShell';
 import { TierBadge, TierProgress } from '../../components/tiers';
 import { TIER_NAMES } from '../../lib/tiers';
+import { formatCardCode, qrValue } from '../../lib/cards';
 
 const greeting = () => {
   const h = Number(new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Colombo' }));
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
-const memberNumber = (id = '') => id.slice(-8).toUpperCase().replace(/(.{4})/, '$1 ');
 const dayLabel = (d) => {
   const day = new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' });
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' });
@@ -140,15 +141,15 @@ export default function Wallet() {
                 <Button variant="gold" size="lg" icon={Gift} onClick={() => scrollToElement(document.getElementById('rewards'), -32)}>
                   See rewards
                 </Button>
-                <Button variant="glass" size="lg" icon={RotateCw} onClick={() => setFlipped((f) => !f)} aria-pressed={flipped}>
-                  {flipped ? 'Show balance' : 'Card details'}
+                <Button variant="glass" size="lg" icon={flipped ? RotateCw : QrCode} onClick={() => setFlipped((f) => !f)} aria-pressed={flipped}>
+                  {flipped ? 'Show balance' : 'Show my card QR'}
                 </Button>
               </div>
             )}
           </div>
 
           <div className="relative mx-auto w-full max-w-[470px]">
-            <div className="wallet-glow absolute -inset-20" aria-hidden="true" />
+            <div className="wallet-glow pointer-events-none absolute -inset-20" aria-hidden="true" />
             {/* a soft shadow on the "floor" under the card */}
             <div className="absolute -bottom-10 left-[12%] right-[12%] h-10 rounded-[50%] bg-black/45 blur-2xl" aria-hidden="true" />
             {!data ? (
@@ -206,33 +207,82 @@ export default function Wallet() {
 
 function CardBack({ m, profile }) {
   const rules = m.business.loyaltyRules || { points: 1, purchaseAmount: 100 };
+  const code = m.account.cardCode;
   return (
-    <div className="flex h-full flex-col justify-between">
-      <div className="flex items-start justify-between gap-3">
-        <p className="truncate font-display text-lg font-bold">{m.business.name}</p>
-        <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold">Member card</span>
+    <div className="flex h-full gap-4 sm:gap-5">
+      {/* The QR holds a random card code only: no phone number, name or id */}
+      <div className="flex w-[38%] max-w-[156px] shrink-0 flex-col items-center justify-center">
+        <div className="w-full rounded-2xl bg-white p-2 shadow-[0_6px_18px_-8px_rgba(0,0,0,.45)] sm:p-2.5">
+          {code ? (
+            <QRCodeSVG value={qrValue(code)} size={256} level="M" marginSize={1} fgColor="#0B1F1C" bgColor="#FFFFFF" className="block h-auto w-full" title={`Member card QR for ${m.business.name}`} />
+          ) : (
+            <div className="grid aspect-square place-items-center text-center text-xs text-slate">Card code on its way</div>
+          )}
+        </div>
+        <p className="code mt-2 text-center text-[13px] font-bold tracking-[0.12em] sm:text-sm">{formatCardCode(code)}</p>
       </div>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+      <div className="flex min-w-0 flex-1 flex-col justify-between">
         <div className="min-w-0">
-          <dt className="text-xs opacity-70">Member</dt>
-          <dd className="truncate font-semibold">{profile?.name}</dd>
+          <p className="line-clamp-2 font-display text-base font-bold leading-tight sm:text-lg">{m.business.name}</p>
+          <p className="mt-0.5 text-xs opacity-70 max-sm:hidden">Member card</p>
         </div>
-        <div>
-          <dt className="text-xs opacity-70">Member number</dt>
-          <dd className="code font-semibold">{memberNumber(m.account._id)}</dd>
-        </div>
+        <dl className="space-y-2 text-sm">
+          <div className="min-w-0">
+            <dt className="text-xs opacity-70">Member</dt>
+            <dd className="truncate font-semibold">{profile?.name}</dd>
+          </div>
+          <div className="min-w-0 max-sm:hidden">
+            <dt className="text-xs opacity-70">You earn</dt>
+            <dd className="truncate font-semibold">
+              {rules.points} pt per Rs. {num(rules.purchaseAmount)}
+            </dd>
+          </div>
+        </dl>
+        <p className="text-xs leading-snug opacity-75">
+          Show this QR at the counter.<span className="max-sm:hidden"> No QR? Your phone number works too.</span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function CardCodeRow({ m, onChanged }) {
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const reset = async () => {
+    setBusy(true);
+    try {
+      const { account } = await api(`/portal/card/${m.business._id}/reset`, { method: 'POST' });
+      toast(`New card code ${formatCardCode(account.cardCode)}. The old QR no longer works.`);
+      setAsking(false);
+      onChanged();
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-3 flex items-center justify-between gap-4 rounded-2xl bg-well px-5 py-4">
+      <div className="flex min-w-0 items-start gap-3">
+        <QrCode className="mt-0.5 size-[18px] shrink-0 text-brand" aria-hidden="true" />
         <div className="min-w-0">
-          <dt className="text-xs opacity-70">Phone at the counter</dt>
-          <dd className="truncate font-semibold tabular">{profile?.phone}</dd>
+          <p className="text-sm font-semibold">
+            Member card <span className="code ml-1 font-bold">{formatCardCode(m.account.cardCode)}</span>
+          </p>
+          <p className="text-sm text-slate">Shared a photo of your card, or lost your phone? Get a new code and the old one stops working.</p>
         </div>
-        <div>
-          <dt className="text-xs opacity-70">You earn</dt>
-          <dd className="font-semibold">
-            {rules.points} pt per Rs. {num(rules.purchaseAmount)}
-          </dd>
+      </div>
+      <Button size="sm" variant="outline" icon={RefreshCw} onClick={() => setAsking(true)} className="shrink-0 whitespace-nowrap">
+        New code
+      </Button>
+      <Modal open={asking} onClose={() => setAsking(false)} title="Get a new card code?" description={`Your QR at ${m.business.name} changes now. The old QR, and any photo of it, stops working at the counter. Your points stay as they are.`}>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setAsking(false)}>Keep this code</Button>
+          <Button icon={RefreshCw} loading={busy} onClick={reset}>Get a new code</Button>
         </div>
-      </dl>
-      <p className="text-xs opacity-70">Give this phone number when you pay, and the points land here.</p>
+      </Modal>
     </div>
   );
 }
@@ -335,6 +385,7 @@ function Membership({ m, onChanged, onRedeem }) {
             </div>
             <Switch checked={m.account.consent.whatsapp} onChange={toggle} disabled={busy} label={`WhatsApp updates from ${m.business.name}`} />
           </div>
+          <CardCodeRow m={m} onChanged={onChanged} />
         </section>
       </div>
     </div>

@@ -157,3 +157,19 @@ All routes keep the tenant rule: `businessId` always comes from the signed-in us
 
 ### Tests
 - `npm run test:endpoints` (Node's test runner, needs `MONGODB_URI_TEST` pointing at a replica set) covers every route above end to end: 17 tests.
+
+## QR member cards (added 16 December 2026)
+
+Every membership (one customer at one shop) has a random `cardCode` on `loyalty_accounts`: 8 characters from
+`ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no 0/O, 1/I/L), shown as `K7QM-2XRP`. The wallet card shows it as a QR holding
+`L360:K7QM2XRP`. The code is random: it contains no phone number, name or id. Unique index `{ businessId, cardCode }`.
+Memberships created before this feature are given a code once, when the server starts (`backfillCardCodes`).
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET | `/api/customers/card/:code` | owner, cashier | Accepts `L360:K7QM2XRP`, `K7QM-2XRP` or `k7qm2xrp`. The code is checked for length and alphabet **before** any search (400 `BAD_CARD_CODE`). Looks only inside the cashier's own shop: another shop's card is 404 `CARD_NOT_FOUND`. Returns `{ customer }` shaped like a row of `GET /api/customers` |
+| POST | `/api/portal/card/:businessId/reset` | customer | Gives the customer a new card code at that shop. The old QR stops working at once. Points are not touched |
+
+At the counter: **Scan card** opens the camera (works on `localhost` and `https`), and the search box also accepts a code
+typed or "typed" by a USB scanner (`L360:` prefix, or the code followed by Enter).
+
