@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { useAuth, homeFor } from '../lib/auth';
 import Logo from '../components/Logo';
 import LoyaltyCard from '../components/LoyaltyCard';
-import { Button, ErrorNote, Field, Input, cx } from '../components/ui';
+import { Button, ErrorNote, Field, Input, PasswordInput, cx } from '../components/ui';
 
 const tabs = [
   { id: 'login', label: 'Sign in' },
@@ -151,7 +151,7 @@ export default function AuthPage() {
               <Input type="email" name="email" required autoComplete="username" spellCheck={false} value={form.email || ''} onChange={set('email')} />
             </Field>
             <Field label="Password" hint={tab !== 'login' ? 'At least 8 characters.' : undefined}>
-              <Input type="password" required autoComplete={tab === 'login' ? 'current-password' : 'new-password'} value={form.password || ''} onChange={set('password')} />
+              <PasswordInput required autoComplete={tab === 'login' ? 'current-password' : 'new-password'} value={form.password || ''} onChange={set('password')} />
             </Field>
             <ErrorNote error={error} />
             <Button type="submit" size="lg" loading={busy} className="w-full">

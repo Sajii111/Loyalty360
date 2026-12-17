@@ -44,6 +44,6 @@ Manual: Postman collection `docs/Loyalty360.postman_collection.json` + the web a
 | 37 | Referral: another shop's code | Royal signs up someone with an ABC code | 404 `REFERRAL_NOT_FOUND` | integration | ☐ |
 | 38 | Referral: own code / limit | Use a member's own code; use a code past "friends per member" | 400 `SELF_REFERRAL`; 409 `REFERRAL_LIMIT` | unit + integration | ☐ |
 | 39 | Referral: malformed or injected code | `referralCode: {"$gt": ""}` or `ABC` | 400 `BAD_REFERRAL_CODE`, no database search | unit | ☐ |
-| 40 | Referral: wallet | Customer wallet → Invite friends | Code, Copy code, Share on WhatsApp, friends joined and points earned | manual | ☐ |
+| 40 | Referral: wallet | Customer wallet → Invite friends | Code, Copy code, Share by SMS, friends joined and points earned | manual | ☐ |
 
 Tick ☐ → ☑ and add a screenshot to `docs/screenshots/` for each manual test.

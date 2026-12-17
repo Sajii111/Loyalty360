@@ -8,7 +8,7 @@ import { ago, num, previewPoints } from '../../lib/format';
 import { PasswordForm, SettingsRow } from '../../components/settings';
 import { TIER_METAL } from '../../components/tiers';
 import { DEFAULT_TIERS } from '../../lib/tiers';
-import { Avatar, Badge, Button, ConfirmDelete, ErrorNote, Field, Input, Modal, PageHeader, RowMenu, Select, Skeleton, inputClass, cx, useToast } from '../../components/ui';
+import { Avatar, Badge, Button, ConfirmDelete, ErrorNote, Field, Input, Modal, PageHeader, PasswordInput, RowMenu, Select, Skeleton, inputClass, cx, useToast } from '../../components/ui';
 import BranchSettings from '../../components/BranchSettings';
 import BirthdaySettings from '../../components/BirthdaySettings';
 import ReferralSettings from '../../components/ReferralSettings';
@@ -334,7 +334,7 @@ function Team({ staff, branches, onChanged }) {
           </div>
           <div className={cx('grid gap-4', open.length > 1 && 'sm:grid-cols-2')}>
             <Field label="Temporary password" hint="At least 8 characters. They can change it under Your account.">
-              <Input name="cashier-password" type="password" autoComplete="new-password" minLength={8} required value={cashier.password} onChange={set('password')} />
+              <PasswordInput name="cashier-password" autoComplete="new-password" minLength={8} required value={cashier.password} onChange={set('password')} />
             </Field>
             {open.length > 1 && (
               <Field label="Branch" hint="Their sales are recorded here.">

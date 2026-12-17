@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../lib/api';
-import { Button, ErrorNote, Field, Input, cx, useToast } from './ui';
+import { Button, ErrorNote, Field, PasswordInput, cx, useToast } from './ui';
 
 /* A settings group: what it is on the left, the controls on the right, a hairline between groups.
    On a phone the two stack. */
@@ -78,14 +78,14 @@ export function PasswordForm({ bare = false }) {
       <p className="text-sm font-semibold">Change password</p>
       <input type="text" name="username" autoComplete="username" className="hidden" readOnly aria-hidden="true" tabIndex={-1} />
       <Field label="Current password">
-        <Input name="current-password" type="password" autoComplete="current-password" required value={form.currentPassword} onChange={set("currentPassword")} autoFocus />
+        <PasswordInput name="current-password" autoComplete="current-password" required value={form.currentPassword} onChange={set("currentPassword")} autoFocus />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="New password" hint="At least 8 characters.">
-          <Input name="new-password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={form.newPassword} onChange={set('newPassword')} />
+          <PasswordInput name="new-password" autoComplete="new-password" minLength={8} maxLength={128} required value={form.newPassword} onChange={set('newPassword')} />
         </Field>
         <Field label="New password again" error={mismatch ? 'Does not match the new password.' : null}>
-          <Input name="confirm-password" type="password" autoComplete="new-password" required value={form.confirm} onChange={set('confirm')} aria-invalid={mismatch || undefined} />
+          <PasswordInput name="confirm-password" autoComplete="new-password" required value={form.confirm} onChange={set('confirm')} aria-invalid={mismatch || undefined} />
         </Field>
       </div>
       <ErrorNote error={error} />

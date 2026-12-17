@@ -202,6 +202,30 @@ h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0
   .menu-popup[data-starting-style], .menu-popup[data-ending-style] { transform: none; }
 }
 
+/* Password eye (PasswordInput in ui.jsx). The button fades in once something is typed.
+   The eye blinks: the upper lid flips down onto the lower one, the pupil fades, lashes drop in.
+   Transitions, not keyframes, so clicking twice quickly reverses from wherever it is.
+   With reduced motion the global rule above lets only the fades run; the lid snaps. */
+.pw-toggle {
+  transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms ease, visibility 0s;
+}
+.pw-toggle[data-empty] {
+  opacity: 0; transform: scale(0.9); visibility: hidden;
+  transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms ease, visibility 0s linear 150ms;
+}
+.pw-toggle:active:not([data-empty]) { transform: scale(0.92); }
+.pw-eye-body, .pw-eye-lid, .pw-eye-pupil, .pw-eye-lashes { transform-box: view-box; transform-origin: 12px 12px; }
+.pw-eye-body, .pw-eye-lid { transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1); }
+/* Opening: the pupil waits for the lid to lift. Closing: it goes before the lid passes it, so it never pokes out */
+.pw-eye-pupil { transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1) 40ms, opacity 140ms ease-out 70ms; }
+.pw-eye-lashes { opacity: 0; transform: translateY(-2px); transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1), opacity 70ms ease-out; }
+.pw-eye[data-closed] .pw-eye-body { transform: translateY(-3px); } /* keeps the closed eye optically centred */
+.pw-eye[data-closed] .pw-eye-lid { transform: scaleY(-1); }
+.pw-eye[data-closed] .pw-eye-pupil { opacity: 0; transform: scale(0.5); transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), opacity 60ms ease-out; }
+.pw-eye[data-closed] .pw-eye-lashes { opacity: 1; transform: none; transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1) 60ms, opacity 120ms ease-out 60ms; }
+/* Edge on Windows draws its own reveal eye in password fields; ours replaces it */
+input::-ms-reveal, input::-ms-clear { display: none; }
+
 /* Phone menu: slides in from the left */
 .drawer-panel { transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1); }
 .drawer-backdrop { transition: opacity 200ms ease-out; }

@@ -1,7 +1,7 @@
 # Loyalty360
 
 A multi-tenant customer loyalty and rewards SaaS for small businesses, built for the NIBM NoSQL Hackathon 2026.
-Shops give points for purchases, customers redeem rewards, owners see live analytics, and Premium is billed through Polar (sandbox), with WhatsApp updates sent through Twilio.
+Shops give points for purchases, customers redeem rewards, owners see live analytics, and Premium is billed through Polar (sandbox), with SMS updates sent through Notify.lk (Twilio WhatsApp is still available as an option).
 
 ![Architecture](docs/architecture.png)
 
@@ -22,7 +22,7 @@ Shops give points for purchases, customers redeem rewards, owners see live analy
 | Database | MongoDB Atlas, Mongoose 9 (transactions need a replica set: Atlas has one) |
 | Auth | JWT, bcrypt password hashes, role-based access (admin, owner, cashier, customer) |
 | Billing | Polar **sandbox** checkout + signed webhooks (`@polar-sh/sdk`) |
-| Messaging | Twilio WhatsApp Sandbox |
+| Messaging | Notify.lk SMS (Twilio WhatsApp sandbox as an option) |
 | Testing | Jest, Supertest, Postman |
 
 ## How multi-tenancy works
@@ -45,7 +45,7 @@ A customer can belong to many businesses; each membership is its own `loyalty_ac
 | `redemptions` | Redeemed rewards | `{businessId, requestId}` unique |
 | `subscriptions` | Plan state, written only by verified webhooks | `businessId` unique |
 | `payments` | Polar orders | `polarOrderId` unique |
-| `notifications` | WhatsApp messages + provider status | `{eventType, relatedId, channel}` unique |
+| `notifications` | SMS (or WhatsApp) messages + provider status | `{eventType, relatedId, channel}` unique |
 | `webhook_events` | Processed webhook ids | `{provider, providerEventId}` unique |
 | `branches` | Outlets of a business (business → branch) | `{businessId, nameKey}` unique |
 | `point_bonuses` | Points given without a sale (birthday, referral, referral welcome) | `{businessId, customerId, kind, key}` **unique** (the one-time key: a birthday once a year, a referral once per friend) |
@@ -85,7 +85,7 @@ Premium adds daily sales (`$dateToString`) and most redeemed rewards.
 
 ## Run it locally
 
-Requirements: Node.js 20+, a MongoDB Atlas cluster, and (for integrations) Polar sandbox, Twilio and ngrok accounts.
+Requirements: Node.js 20+, a MongoDB Atlas cluster, and (for integrations) Polar sandbox, Notify.lk and ngrok accounts (Twilio only if you switch to WhatsApp).
 
 ```bash
 # 1. Backend
@@ -103,7 +103,7 @@ npm run dev                    # http://localhost:5173
 
 Seed logins (password `Password123!`): `admin@loyalty360.lk`, `owner@abc.lk`, `cashier@abc.lk`, `owner@royal.lk`, `cashier@royal.lk`, `nimali@example.com` (customer).
 
-Tip: for a quick local run without Twilio, set `MESSAGING_PROVIDER=log` (messages print to the console). Use `twilio` for the demo.
+Tip: for a quick local run without sending real messages, set `MESSAGING_PROVIDER=log` (messages print to the console). Use `notifylk` for the demo.
 
 ### Polar sandbox setup
 1. Create an organization at [sandbox.polar.sh](https://sandbox.polar.sh).
@@ -114,12 +114,24 @@ Tip: for a quick local run without Twilio, set `MESSAGING_PROVIDER=log` (message
 6. In the app: Plan & billing → Upgrade with Polar → pay with `4242 4242 4242 4242`, any future date, any CVC.
 7. Premium turns on only after the signed `subscription.active` webhook arrives.
 
-### Twilio WhatsApp sandbox setup
+### Notify.lk SMS setup
+1. Create an account at [notify.lk](https://www.notify.lk) and copy your User ID and API key.
+2. Fill `MESSAGING_PROVIDER=notifylk`, `NOTIFY_USER_ID`, `NOTIFY_API_KEY`. `NOTIFY_SENDER_ID=NotifyDEMO` is Notify.lk's test sender.
+3. Messages are sent only when the business is Premium **and** the customer has consented. Notify.lk has no delivery callback, so `sent` means Notify.lk accepted the SMS.
+
+### Twilio WhatsApp sandbox setup (optional, set `MESSAGING_PROVIDER=twilio`)
 1. Twilio Console → Messaging → Try it out → Send a WhatsApp message.
 2. From each test phone, send the `join <code>` message to the sandbox number.
 3. Fill `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM=whatsapp:+14155238886`.
 4. Set `PUBLIC_BASE_URL` to your ngrok URL so Twilio can report delivery status.
 5. Messages are sent only when the business is Premium **and** the customer has consented.
+
+### Deploying on Vercel
+`vercel.json` puts the frontend (`web`) and the backend (`api`) in one Vercel project: `/api/*` goes to the backend, everything else to the React app.
+1. In Vercel → Settings → Environment Variables, add every key from `.env.example` with your real values. Set `FRONTEND_URL` to the live site address (Polar sends the owner back there after paying) and `MESSAGING_PROVIDER=notifylk`.
+2. Set `CRON_SECRET` (any long random text). The cron job in `vercel.json` calls `GET /api/cron/birthdays` once a day at 02:30 UTC (8:00 a.m. in Sri Lanka; on the Hobby plan it may run any time in that hour) and Vercel sends the secret with it. Without `CRON_SECRET` the call is refused and no birthday bonuses are paid.
+3. In Polar, point the webhook to `https://<your-site>/api/webhooks/polar`, then test an upgrade on the live site.
+4. On Vercel the API only connects to MongoDB; it does not run the start-up backfills. After pulling changes that add indexes or data fields, run the API once on your PC (`npm run dev`) against the same Atlas database.
 
 ## API
 See [docs/api-documentation.md](docs/api-documentation.md) and the Postman collection in `docs/`.

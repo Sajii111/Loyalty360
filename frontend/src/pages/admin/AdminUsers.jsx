@@ -5,7 +5,7 @@ import { api } from '../../lib/api';
 import { useApi } from '../../lib/useApi';
 import { useAuth } from '../../lib/auth';
 import { date, num } from '../../lib/format';
-import { Avatar, Badge, Button, ConfirmDelete, Empty, ErrorNote, Field, Input, Modal, PageHeader, RowMenu, Segmented, Select, Skeleton, Table, cx, inputClass, useToast } from '../../components/ui';
+import { Avatar, Badge, Button, ConfirmDelete, Empty, ErrorNote, Field, Input, Modal, PageHeader, PasswordInput, RowMenu, Segmented, Select, Skeleton, Table, cx, inputClass, useToast } from '../../components/ui';
 
 const ROLES = [
   { value: '', label: 'All', key: 'all' },
@@ -273,7 +273,7 @@ function UserForm({ modal, onClose, onSaved }) {
           <Input name="email" type="email" autoComplete="off" spellCheck={false} required value={form.email || ''} onChange={set('email')} />
         </Field>
         <Field label={editing ? 'New password' : 'Password'} hint={editing ? 'Leave empty to keep their password. 8 to 128 characters.' : '8 to 128 characters. Share it with them privately.'}>
-          <Input name="new-password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required={!editing} value={form.password || ''} onChange={set('password')} />
+          <PasswordInput name="new-password" autoComplete="new-password" minLength={8} maxLength={128} required={!editing} value={form.password || ''} onChange={set('password')} />
         </Field>
         <ErrorNote error={error} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import { Menu } from '@base-ui/react/menu';
 import NumberFlow from '@number-flow/react';
@@ -43,15 +43,20 @@ export function Button({ as: Comp = 'button', variant = 'primary', size = 'md', 
 }
 
 /* ---------- Form fields (always a visible label) ---------- */
+// Field hands its label and hint ids to inputs that need them (PasswordInput), so a button
+// inside the label doesn't end up in the input's spoken name.
+const FieldContext = createContext(null);
 export function Field({ label, hint, error, children }) {
+  const id = useId();
+  const noteId = error || hint ? `${id}-note` : undefined;
   return (
     <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-ink">{label}</span>
-      {children}
+      <span id={`${id}-label`} className="mb-1.5 block text-sm font-medium text-ink">{label}</span>
+      <FieldContext.Provider value={{ labelId: `${id}-label`, noteId }}>{children}</FieldContext.Provider>
       {error ? (
-        <span className="mt-1 block text-xs text-rose">{error}</span>
+        <span id={noteId} className="mt-1 block text-xs text-rose">{error}</span>
       ) : (
-        hint && <span className="mt-1 block text-xs text-slate">{hint}</span>
+        hint && <span id={noteId} className="mt-1 block text-xs text-slate">{hint}</span>
       )}
     </label>
   );
@@ -59,6 +64,87 @@ export function Field({ label, hint, error, children }) {
 export const inputClass =
   'h-11 w-full rounded-[10px] border border-line bg-surface px-3.5 text-base text-ink placeholder:text-slate/60 outline-none transition-[border-color,box-shadow] focus:border-forest-500 focus:ring-4 focus:ring-forest-500/10 aria-invalid:border-rose sm:text-[15px]';
 export const Input = (props) => <input {...props} className={cx(inputClass, props.className)} />;
+
+/* ---------- Password input with a show/hide eye ----------
+   The eye appears once something is typed and blinks shut while the password is hidden.
+   Clicking it keeps focus and the caret in the field; emptying the field hides the password again.
+   Motion lives in index.css (.pw-toggle, .pw-eye). */
+export function PasswordInput({ className, type: _type, value, defaultValue, onChange, disabled, ...props }) {
+  const field = useContext(FieldContext);
+  const ownId = useId();
+  const id = props.id || ownId;
+  const ref = useRef(null);
+  const caret = useRef(null);
+  const [shown, setShown] = useState(false);
+  const [typed, setTyped] = useState(Boolean(defaultValue));
+  const filled = value != null ? String(value).length > 0 : typed;
+  if (!filled && shown) setShown(false);
+
+  // Switching the input type can move the caret to the end; put it back where it was
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && caret.current) el.setSelectionRange(...caret.current);
+    caret.current = null;
+  }, [shown]);
+
+  const toggle = () => {
+    const el = ref.current;
+    if (el && document.activeElement === el) caret.current = [el.selectionStart, el.selectionEnd];
+    setShown((s) => !s);
+  };
+
+  return (
+    <span className="relative block">
+      <input
+        aria-labelledby={props['aria-label'] ? undefined : field?.labelId}
+        aria-describedby={field?.noteId}
+        {...props}
+        id={id}
+        ref={ref}
+        type={shown ? 'text' : 'password'}
+        value={value}
+        defaultValue={defaultValue}
+        disabled={disabled}
+        onChange={(e) => {
+          setTyped(e.target.value.length > 0);
+          onChange?.(e);
+        }}
+        // Never spellcheck, autocorrect or capitalise a password, even while it shows as text
+        spellCheck={false}
+        autoCorrect="off"
+        autoCapitalize="off"
+        className={cx(inputClass, 'pr-11', className)}
+      />
+      <button
+        type="button"
+        className="pw-toggle absolute inset-y-1 right-1 grid w-9 place-items-center rounded-[8px] text-slate hover:text-ink"
+        data-empty={filled ? undefined : ''}
+        aria-label="Show password"
+        aria-pressed={shown}
+        aria-controls={id}
+        disabled={disabled}
+        onMouseDown={(e) => e.preventDefault()} // keep focus (and the phone keyboard) in the field
+        onClick={toggle}
+      >
+        <EyeGlyph closed={!shown} />
+      </button>
+    </span>
+  );
+}
+
+// Open eye = password visible. Closed eye with lashes = hidden. The upper lid flips down onto the lower one.
+function EyeGlyph({ closed }) {
+  return (
+    <svg className="pw-eye size-[18px]" data-closed={closed ? '' : undefined} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <g className="pw-eye-body">
+        <path d="M2 12C5 19.5 19 19.5 22 12" vectorEffect="non-scaling-stroke" />
+        <path className="pw-eye-lid" d="M2 12C5 4.5 19 4.5 22 12" vectorEffect="non-scaling-stroke" />
+        <circle className="pw-eye-pupil" cx="12" cy="12" r="3" vectorEffect="non-scaling-stroke" />
+        <path className="pw-eye-lashes" d="M12 17.6v2.6M6 16.2l-1.4 2.2M18 16.2l1.4 2.2" vectorEffect="non-scaling-stroke" />
+      </g>
+    </svg>
+  );
+}
 export const Select = ({ className, children, ...props }) => (
   <select {...props} className={cx(inputClass, 'appearance-none bg-[length:16px] bg-[right_12px_center] bg-no-repeat pr-9', className)} style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235B6B68' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")" }}>
     {children}
